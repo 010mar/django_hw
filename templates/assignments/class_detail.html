@@ -211,6 +211,20 @@
                                 Копировать
                             </button>
                         </div>
+                        <p class="text-muted small mt-2 mb-2">
+                            {% if class_group.invite_expires_at %}
+                                Ссылка действует до {{ class_group.invite_expires_at|date:"d.m.Y H:i" }}.
+                            {% else %}
+                                Ссылка бессрочная.
+                            {% endif %}
+                        </p>
+                        <form method="post" action="{% url 'class_regenerate_invite' class_group.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-sm btn-outline-primary"
+                                    onclick="return confirm('Старая ссылка перестанет работать. Создать новую?');">
+                                Обновить ссылку
+                            </button>
+                        </form>
                     </div>
                 </div>
 

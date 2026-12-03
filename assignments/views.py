@@ -402,6 +402,13 @@ def class_join(request, token):
     class_group = get_object_or_404(
         ClassGroup.objects.select_related('course'), invite_token=token,
     )
+    if class_group.invite_is_expired:
+        return render(
+            request,
+            'assignments/class_join_expired.html',
+            {'class_group': class_group},
+            status=410,
+        )
     user = request.user
     if not user.is_student:
         messages.error(request, 'Только ученик может вступить в класс.')
@@ -418,6 +425,17 @@ def class_join(request, token):
     if class_group.course_id:
         return redirect('course_learn', pk=class_group.course_id)
     return redirect('my_assignments')
+
+
+@require_POST
+@teacher_required
+def class_regenerate_invite(request, pk):
+    class_group = get_object_or_404(ClassGroup, pk=pk, teacher=request.user)
+    class_group.regenerate_invite()
+    messages.success(request, 'Ссылка-приглашение обновлена.')
+    return redirect(
+        f'{reverse("class_detail", args=[class_group.pk])}?tab=students'
+    )
 
 
 @teacher_required

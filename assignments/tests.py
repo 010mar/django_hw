@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import TestCase as DjangoTestCase
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -541,6 +542,74 @@ class ClassCourseTests(DjangoTestCase):
         self.assertContains(response, 'Вступить в класс?')
         self.assertContains(response, 'Нет')
         self.assertFalse(class_group.students.filter(pk=self.student.pk).exists())
+
+    def _expire_invite(self, class_group, days=15):
+        ClassGroup.objects.filter(pk=class_group.pk).update(
+            invite_created_at=timezone.now() - timedelta(days=days),
+        )
+        class_group.refresh_from_db()
+
+    def test_expired_invite_is_rejected(self):
+        class_group = ClassGroup.objects.create(
+            teacher=self.teacher, course=self.course, title='9А',
+        )
+        self._expire_invite(class_group)
+        self.client.force_login(self.student)
+        url = reverse('class_join', args=[class_group.invite_token])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 410)
+        self.assertContains(response, 'Ссылка устарела', status_code=410)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 410)
+        self.assertFalse(class_group.students.filter(pk=self.student.pk).exists())
+
+    def test_regenerate_invite_restores_access(self):
+        class_group = ClassGroup.objects.create(
+            teacher=self.teacher, course=self.course, title='9А',
+        )
+        old_token = class_group.invite_token
+        self._expire_invite(class_group)
+        self.client.force_login(self.teacher)
+        response = self.client.post(
+            reverse('class_regenerate_invite', args=[class_group.pk]),
+        )
+        self.assertRedirects(
+            response,
+            f'{reverse("class_detail", args=[class_group.pk])}?tab=students',
+        )
+        class_group.refresh_from_db()
+        self.assertNotEqual(class_group.invite_token, old_token)
+        self.assertFalse(class_group.invite_is_expired)
+        self.client.force_login(self.student)
+        response = self.client.get(
+            reverse('class_join', args=[class_group.invite_token]),
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_student_cannot_regenerate_invite(self):
+        class_group = ClassGroup.objects.create(
+            teacher=self.teacher, course=self.course, title='9А',
+        )
+        old_token = class_group.invite_token
+        self.client.force_login(self.student)
+        response = self.client.post(
+            reverse('class_regenerate_invite', args=[class_group.pk]),
+        )
+        self.assertRedirects(response, reverse('home'))
+        class_group.refresh_from_db()
+        self.assertEqual(class_group.invite_token, old_token)
+
+    @override_settings(CLASS_INVITE_TTL_DAYS=0)
+    def test_invite_without_ttl_never_expires(self):
+        class_group = ClassGroup.objects.create(
+            teacher=self.teacher, course=self.course, title='9А',
+        )
+        self._expire_invite(class_group, days=3650)
+        self.client.force_login(self.student)
+        response = self.client.get(
+            reverse('class_join', args=[class_group.invite_token]),
+        )
+        self.assertEqual(response.status_code, 200)
 
     def test_teacher_sees_course_classes_on_course_page(self):
         ClassGroup.objects.create(

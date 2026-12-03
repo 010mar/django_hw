@@ -25,6 +25,9 @@ elif [[ -d .venv ]]; then
     . .venv/bin/activate
 fi
 
+echo "==> install requirements"
+python -m pip install --quiet -r requirements.txt
+
 echo "==> django check"
 python manage.py check
 

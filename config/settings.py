@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'django.contrib.sites',
     'allauth',
     'allauth.account',
+    'allauth.mfa',
     'allauth.socialaccount',
     'allauth.socialaccount.providers.google',
     'allauth.socialaccount.providers.yandex',
@@ -128,6 +129,8 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+MAX_AVATAR_SIZE = int(os.environ.get('DJANGO_MAX_AVATAR_SIZE', str(5 * 1024 * 1024)))
+
 STORAGES = {
     'default': {
         'BACKEND': 'django.core.files.storage.FileSystemStorage',
@@ -185,6 +188,10 @@ ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
 ACCOUNT_UNIQUE_EMAIL = True
 ACCOUNT_LOGOUT_ON_GET = False
 ACCOUNT_SIGNUP_REDIRECT_URL = 'home'
+
+CLASS_INVITE_TTL_DAYS = int(os.environ.get('DJANGO_CLASS_INVITE_TTL_DAYS', '14'))
+
+PASSWORD_RESET_TIMEOUT = 60 * 60
 
 ACCOUNT_FORMS = {
     'signup': 'accounts.forms.CustomSignupForm',

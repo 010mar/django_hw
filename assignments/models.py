@@ -1,9 +1,11 @@
 import uuid
+from datetime import timedelta
 from typing import ClassVar
 
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
 from tasks.models import AnswerOption, Course, Lesson, Task
 
@@ -36,6 +38,10 @@ class ClassGroup(models.Model):
         default=uuid.uuid4,
         verbose_name='Токен приглашения',
     )
+    invite_created_at = models.DateTimeField(
+        default=timezone.now,
+        verbose_name='Ссылка создана',
+    )
 
     class Meta:
         verbose_name = 'Класс'
@@ -44,6 +50,23 @@ class ClassGroup(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def invite_expires_at(self):
+        ttl_days = getattr(settings, 'CLASS_INVITE_TTL_DAYS', 14)
+        if not ttl_days:
+            return None
+        return self.invite_created_at + timedelta(days=ttl_days)
+
+    @property
+    def invite_is_expired(self):
+        expires_at = self.invite_expires_at
+        return expires_at is not None and timezone.now() >= expires_at
+
+    def regenerate_invite(self):
+        self.invite_token = uuid.uuid4()
+        self.invite_created_at = timezone.now()
+        self.save(update_fields=['invite_token', 'invite_created_at'])
 
 
 class Assignment(models.Model):

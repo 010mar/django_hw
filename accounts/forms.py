@@ -9,6 +9,7 @@ from allauth.account.forms import (
     SignupForm,
 )
 from django import forms
+from django.conf import settings
 from django.utils.text import slugify
 
 from .models import User
@@ -121,3 +122,14 @@ class ProfileForm(forms.ModelForm):
                 attrs={'class': 'form-control', 'accept': 'image/*'}
             ),
         }
+
+    def clean_avatar(self):
+        avatar = self.cleaned_data.get('avatar')
+        if not avatar:
+            return avatar
+        max_size = settings.MAX_AVATAR_SIZE
+        if avatar.size > max_size:
+            raise forms.ValidationError(
+                f'Аватар не должен превышать {max_size // (1024 * 1024)} МБ.'
+            )
+        return avatar

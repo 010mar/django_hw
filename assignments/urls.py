@@ -14,6 +14,11 @@ urlpatterns = [
         name='class_gradebook_submissions',
     ),
     path('classes/<int:pk>/add_student/', views.class_add_student, name='class_add_student'),
+    path(
+        'classes/<int:pk>/regenerate_invite/',
+        views.class_regenerate_invite,
+        name='class_regenerate_invite',
+    ),
     path('classes/<int:pk>/remove_student/<int:user_id>/', views.class_remove_student, name='class_remove_student'),
     path(
         'classes/<int:pk>/lessons/<int:lesson_id>/tasks/<int:task_id>/',

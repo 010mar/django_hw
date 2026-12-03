@@ -477,3 +477,65 @@ class ProfileTests(TestCase):
         self.assertRedirects(response, reverse('account_change_password'))
         self.student.refresh_from_db()
         self.assertTrue(self.student.check_password('newpass12345'))
+
+    @override_settings(MAX_AVATAR_SIZE=10)
+    def test_profile_rejects_oversized_avatar(self):
+        buffer = io.BytesIO()
+        Image.new('RGB', (1, 1), 'red').save(buffer, format='PNG')
+        avatar = SimpleUploadedFile(
+            'avatar.png', buffer.getvalue(), content_type='image/png'
+        )
+        self.client.force_login(self.student)
+        response = self.client.post(
+            reverse('profile'),
+            {
+                'first_name': 'Гриша',
+                'last_name': 'Петров',
+                'avatar': avatar,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'не должен превышать')
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.avatar)
+
+    def test_profile_rejects_non_image_avatar(self):
+        avatar = SimpleUploadedFile(
+            'avatar.txt', b'not an image', content_type='text/plain'
+        )
+        self.client.force_login(self.student)
+        response = self.client.post(
+            reverse('profile'),
+            {
+                'first_name': 'Гриша',
+                'last_name': 'Петров',
+                'avatar': avatar,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.student.refresh_from_db()
+        self.assertFalse(self.student.avatar)
+
+
+class TwoFactorTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='mfa_user', password='pass12345',
+        )
+
+    def test_mfa_page_requires_login(self):
+        response = self.client.get(reverse('mfa_index'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('account_login'), response.url)
+
+    def test_mfa_page_is_available_for_logged_in_user(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('mfa_index'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_totp_activation_requires_reauth(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('mfa_activate_totp'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('account_reauthenticate'), response.url)
+
