@@ -637,6 +637,7 @@
               class="exam-form">
             {% csrf_token %}
             <input type="hidden" name="task_id" value="{{ current_task.pk }}">
+            <input type="hidden" name="submission_token" value="{{ submission_token }}">
             <main class="exam-main{% if gap_grid %} exam-main-gap{% endif %}">
                 <div class="exam-tools" aria-hidden="true">
                     <span class="exam-tool">

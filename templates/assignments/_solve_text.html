@@ -2,6 +2,7 @@
     <div class="card-body">
         <form method="post">
             {% csrf_token %}
+            <input type="hidden" name="submission_token" value="{{ submission_token }}">
             {% if task.answer_mode == 'choice' %}
                 <h6 class="mb-3">Выберите вариант ответа</h6>
                 {% for option in task.answer_options.all %}

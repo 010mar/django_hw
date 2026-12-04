@@ -127,5 +127,10 @@ def serve_media(request, path):
         content_type=content_type or 'application/octet-stream',
         **response_kwargs,
     )
-    response['Cache-Control'] = 'private, max-age=0, must-revalidate'
+    max_age = getattr(settings, 'MEDIA_CACHE_SECONDS', 0)
+    if max_age:
+        response['Cache-Control'] = f'private, max-age={max_age}'
+        response['Vary'] = 'Cookie'
+    else:
+        response['Cache-Control'] = 'private, max-age=0, must-revalidate'
     return response

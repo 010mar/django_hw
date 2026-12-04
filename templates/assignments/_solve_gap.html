@@ -6,6 +6,7 @@
     <div class="card-body">
         <form method="post">
             {% csrf_token %}
+            <input type="hidden" name="submission_token" value="{{ submission_token }}">
             <div class="mb-3 text-break">
                 {% for item in gap_blocks %}
                     {% if item.block.kind == 'text' %}

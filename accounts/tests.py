@@ -1,4 +1,5 @@
 import io
+import os
 import re
 import tempfile
 from urllib.parse import urlparse
@@ -428,6 +429,22 @@ class ProfileTests(TestCase):
             self.assertRedirects(response, reverse('profile'))
             self.student.refresh_from_db()
             self.assertTrue(self.student.avatar)
+
+    def test_protected_media_is_cached_privately(self):
+        self.client.force_login(self.student)
+        with tempfile.TemporaryDirectory() as media_root, override_settings(
+            MEDIA_ROOT=media_root, MEDIA_CACHE_SECONDS=600,
+        ):
+            folder = os.path.join(media_root, 'avatars')
+            os.makedirs(folder)
+            with open(os.path.join(folder, 'test.png'), 'wb') as handle:
+                handle.write(b'\x89PNG\r\n\x1a\n')
+            response = self.client.get('/media/avatars/test.png')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response['Cache-Control'], 'private, max-age=600')
+            self.assertEqual(response['Vary'], 'Cookie')
+            b''.join(response.streaming_content)
+            response.close()
 
     def test_profile_page_has_account_links(self):
         self.client.force_login(self.student)

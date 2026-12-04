@@ -661,6 +661,22 @@ class LessonExamTests(DjangoTestCase):
         self.assertContains(response, 'Сохранить ответ')
         self.assertContains(response, f'exam-task-scroll-{self.lesson.pk}')
 
+    def test_duplicate_exam_submission_is_ignored(self):
+        url = reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1'
+        response = self.client.get(url)
+        token = response.context['submission_token']
+        self.assertTrue(token)
+        payload = {
+            'task_id': self.text_task.pk,
+            'answer_text': '42',
+            'submission_token': token,
+        }
+        self.client.post(url, payload)
+        self.client.post(url, payload)
+        self.assertEqual(
+            Submission.objects.filter(task=self.text_task).count(), 1,
+        )
+
     def test_student_opens_exam_info_page(self):
         response = self.client.get(
             reverse('lesson_exam', args=[self.lesson.pk]) + '?info=1',

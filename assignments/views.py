@@ -1,4 +1,5 @@
 import re
+import uuid
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib import messages
@@ -570,6 +571,32 @@ def my_assignments(request):
     })
 
 
+SUBMISSION_TOKENS_SESSION_KEY = 'submission_tokens'
+SUBMISSION_TOKENS_LIMIT = 20
+
+
+def issue_submission_token(request, task):
+    tokens = request.session.get(SUBMISSION_TOKENS_SESSION_KEY) or {}
+    token = uuid.uuid4().hex
+    tokens[token] = task.pk
+    for stale in list(tokens)[:-SUBMISSION_TOKENS_LIMIT]:
+        tokens.pop(stale, None)
+    request.session[SUBMISSION_TOKENS_SESSION_KEY] = tokens
+    return token
+
+
+def consume_submission_token(request, task):
+    token = (request.POST.get('submission_token') or '').strip()
+    if not token:
+        return True
+    tokens = request.session.get(SUBMISSION_TOKENS_SESSION_KEY) or {}
+    expected_task_id = tokens.pop(token, None)
+    if expected_task_id is None:
+        return False
+    request.session[SUBMISSION_TOKENS_SESSION_KEY] = tokens
+    return expected_task_id == task.pk
+
+
 @login_required
 def assignment_solve(request, pk):
     assignment = get_object_or_404(_visible_assignments(request.user), pk=pk)
@@ -601,6 +628,12 @@ def solve_task(request, assignment_id, task_id):
     latest = history[0] if history else None
 
     if request.method == 'POST':
+        if not consume_submission_token(request, task):
+            messages.warning(
+                request,
+                'Этот ответ уже отправлен. Обновите страницу, чтобы отправить новый.',
+            )
+            return redirect('solve_task', assignment_id=assignment.pk, task_id=task.pk)
         if task.type == Task.Type.TEXT:
             submission = _solve_text_task(request, assignment, task)
         elif task.type == Task.Type.PROGRAMMING:
@@ -620,6 +653,7 @@ def solve_task(request, assignment_id, task_id):
         'history': history,
         'gap_blocks': gap_blocks,
         'gap_grid': gap_grid,
+        'submission_token': issue_submission_token(request, task),
     }
     return render(request, 'assignments/solve_task.html', context)
 

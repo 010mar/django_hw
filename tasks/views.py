@@ -907,8 +907,16 @@ def lesson_exam(request, pk):
                 _solve_gap_task,
                 _solve_programming_task,
                 _solve_text_task,
+                consume_submission_token,
             )
 
+            if not consume_submission_token(request, target_task):
+                messages.warning(
+                    request,
+                    'Этот ответ уже отправлен. Обновите страницу, чтобы отправить новый.',
+                )
+                url = reverse('lesson_exam', args=[lesson.pk])
+                return redirect(f'{url}?{urlencode({"task": target_index})}')
             if target_task.type == Task.Type.TEXT:
                 _solve_text_task(request, None, target_task, lesson=lesson)
             elif target_task.type == Task.Type.PROGRAMMING:
@@ -964,10 +972,15 @@ def lesson_exam(request, pk):
                             else 'invalid'
                         )
 
+    from assignments.views import issue_submission_token
+
     return render(request, 'tasks/lesson_exam.html', {
         'lesson': lesson,
         'course': course,
         'tasks': tasks,
+        'submission_token': (
+            '' if preview else issue_submission_token(request, current_task)
+        ),
         'task_index': task_index,
         'task_count': len(tasks),
         'current_task': current_task,

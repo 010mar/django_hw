@@ -107,6 +107,17 @@ class AssignmentFlowTests(DjangoTestCase):
         self.assertEqual(sub.status, Submission.Status.CORRECT)
         self.assertEqual(sub.answer_option, self.option_ok)
 
+    def test_duplicate_submission_token_is_rejected(self):
+        url = reverse('solve_task', args=[self.assignment.pk, self.choice_task.pk])
+        response = self.client.get(url)
+        token = response.context['submission_token']
+        payload = {'answer_option': self.option_ok.pk, 'submission_token': token}
+        self.client.post(url, payload)
+        self.client.post(url, payload)
+        self.assertEqual(
+            Submission.objects.filter(task=self.choice_task).count(), 1,
+        )
+
     def test_solve_choice_wrong(self):
         wrong = self.choice_task.answer_options.filter(is_correct=False).first()
         self.client.post(

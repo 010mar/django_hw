@@ -77,7 +77,8 @@ class AvatarMediaTests(ProtectedMediaTestCase):
         self.student.save()
         response = self._get(self.student.avatar_url, self.other_student)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response['Cache-Control'], 'private, max-age=0, must-revalidate')
+        self.assertEqual(response['Cache-Control'], 'private, max-age=3600')
+        self.assertEqual(response['Vary'], 'Cookie')
 
     def test_missing_file_returns_404(self):
         self.student.avatar = 'avatars/missing.png'

@@ -130,6 +130,7 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 MAX_AVATAR_SIZE = int(os.environ.get('DJANGO_MAX_AVATAR_SIZE', str(5 * 1024 * 1024)))
+MEDIA_CACHE_SECONDS = int(os.environ.get('DJANGO_MEDIA_CACHE_SECONDS', '3600'))
 
 STORAGES = {
     'default': {
