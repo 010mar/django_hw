@@ -5,7 +5,7 @@ APP_DIR="${APP_DIR:-$HOME/django_hw}"
 BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
-MEDIA_MODE="${BACKUP_MEDIA:-weekly}"
+MEDIA_MODE="${BACKUP_MEDIA:-always}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 TARGET="$BACKUP_DIR/$STAMP"
 
