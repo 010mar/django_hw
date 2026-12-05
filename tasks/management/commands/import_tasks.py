@@ -53,6 +53,11 @@ class Command(BaseCommand):
             help="Удалить существующие задачи этой базы перед импортом",
         )
         parser.add_argument(
+            "--append",
+            action="store_true",
+            help="Добавить задачи в существующую базу, не удаляя старые",
+        )
+        parser.add_argument(
             "--skip-unanswered",
             action="store_true",
             help="Пропускать задачи без правильного ответа",
@@ -108,17 +113,23 @@ class Command(BaseCommand):
             self.stdout.write(f"Создана база задач «{bank_name}»")
         else:
             if bank.tasks.exists():
-                if not options["replace"]:
+                if options["replace"] and options["append"]:
+                    raise CommandError(
+                        "Нельзя одновременно указать --replace и --append.",
+                    )
+                if options["replace"]:
+                    deleted, _ = bank.tasks.all().delete()
+                    self.stdout.write(
+                        f"Удалено старых объектов: {deleted} "
+                        f"(задачи базы «{bank_name}»)",
+                    )
+                elif not options["append"]:
                     raise CommandError(
                         f"База «{bank_name}» уже содержит "
                         f"{bank.tasks.count()} задач. "
-                        "Добавьте --replace, чтобы заменить их.",
+                        "Добавьте --append, чтобы дописать задачи, "
+                        "или --replace, чтобы заменить их.",
                     )
-                deleted, _ = bank.tasks.all().delete()
-                self.stdout.write(
-                    f"Удалено старых объектов: {deleted} "
-                    f"(задачи базы «{bank_name}»)",
-                )
             if description and bank.description != description:
                 bank.description = description
                 bank.save(update_fields=["description"])
@@ -216,9 +227,31 @@ class Command(BaseCommand):
             f"отсутствующих файлов: {missing_files}",
         )
 
+    def _initial_sequences(self, topics):
+        sequences = {}
+        for topic in topics.values():
+            prefix = f"{topic.order}_"
+            max_seq = 0
+            numbers = (
+                Task.objects
+                .filter(topic=topic)
+                .exclude(task_number="")
+                .values_list("task_number", flat=True)
+            )
+            for number in numbers:
+                if not number.startswith(prefix):
+                    continue
+                try:
+                    sequence = int(number[len(prefix):])
+                except ValueError:
+                    continue
+                max_seq = max(max_seq, sequence)
+            sequences[topic.pk] = max_seq
+        return sequences
+
     def _import_tasks(self, bank, author, media_dir, tasks, topics, options):
         counters = {"created": 0, "skipped": 0, "missing_files": 0}
-        sequences = {}
+        sequences = self._initial_sequences(topics)
         for index, payload in enumerate(tasks, start=1):
             topic_name = payload.get("topic") or f"Задание {payload.get('number')}"
             topic = topics[topic_name]
