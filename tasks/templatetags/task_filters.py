@@ -121,9 +121,14 @@ def render_task_body(value, task=None):
     ):
         html = re.sub(
             r'<table(?![^>]*\bclass=)',
-            '<table class="truth-table"',
+            '<table class="truth-table f-table"',
             html,
             count=1,
+        )
+        html = re.sub(
+            r'<table(?![^>]*\bclass=)',
+            '<table class="f-table"',
+            html,
         )
     images = {}
     if task is not None:

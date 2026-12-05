@@ -2463,7 +2463,7 @@ class BlockTextRenderingTests(DjangoTestCase):
                  '<tr><td>1</td><th>0</th></tr></table>',
         )
         rendered = render_task_body(task.body, task)
-        self.assertIn('<table class="truth-table">', rendered)
+        self.assertIn('class="truth-table f-table"', rendered)
 
     def test_many_math_tokens_are_restored_exactly(self):
         from .templatetags.task_filters import render_task_body
