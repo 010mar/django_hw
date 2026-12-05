@@ -7,3 +7,4 @@ media/
 staticfiles/
 .env
 .pa_api_token
+yandex_export*/

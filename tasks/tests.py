@@ -2288,6 +2288,37 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertNotIn('<script>', rendered)
         self.assertIn('&lt;script&gt;', rendered)
 
+    def test_task_body_renders_markdown(self):
+        task = Task.objects.create(
+            title='Markdown', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=self.topic,
+            body='**Жирный** текст\n\n| A | B |\n|---|---|\n| 1 | 2 |',
+        )
+        response = self.client.get(task.get_absolute_url())
+        self.assertContains(response, '<strong>Жирный</strong>')
+        self.assertContains(response, '<table>')
+        self.assertContains(response, '<td>1</td>')
+
+    def test_task_body_preserves_safe_html_tables(self):
+        task = Task.objects.create(
+            title='HTML', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=self.topic,
+            body='<table><tr><th colspan="2">X</th></tr><tr><td>1</td></tr></table>',
+        )
+        response = self.client.get(task.get_absolute_url())
+        self.assertContains(response, '<table>')
+        self.assertContains(response, 'colspan="2"')
+
+    def test_task_body_strips_dangerous_html(self):
+        task = Task.objects.create(
+            title='XSS', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=self.topic,
+            body='<script>alert(1)</script>Безопасный текст',
+        )
+        response = self.client.get(task.get_absolute_url())
+        self.assertNotContains(response, '<script>alert(1)</script>')
+        self.assertContains(response, 'Безопасный текст')
+
     def test_task_detail_renders_gap_break(self):
         task = Task.objects.create(
             title='Пропуски', type=Task.Type.GAP, author=self.teacher,
