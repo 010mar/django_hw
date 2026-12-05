@@ -9,6 +9,25 @@
     <style>
         body { background-color: #f6f8fa; }
         main { min-height: calc(100vh - 120px); }
+        .js-math { overflow-x: auto; }
+        .js-math table {
+            border-collapse: collapse;
+            margin: .75rem 0;
+        }
+        .js-math th,
+        .js-math td {
+            border: 1px solid #adb5bd;
+            padding: .3rem .55rem;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .js-math th {
+            background: #f1f3f5;
+            font-weight: 600;
+        }
+        .js-math td.filled {
+            background: #e9ecef;
+        }
         @media (min-width: 768px) {
             main.container,
             nav.navbar > .container {
