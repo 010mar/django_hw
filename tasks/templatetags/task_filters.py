@@ -86,6 +86,22 @@ def _normalize_table_cells(html):
     return TABLE_CELL_PATTERN.sub(replace, html)
 
 
+def _normalize_f_headers(html):
+    def replace(match):
+        if match.group('tag').lower() != 'th':
+            return match.group(0)
+        content = match.group('content')
+        if 'F' in content and '\\phantom' in content:
+            return (
+                f'<{match.group("tag")}{match.group("attrs")}>'
+                f'F'
+                f'</{match.group("tag")}>'
+            )
+        return match.group(0)
+
+    return TABLE_CELL_PATTERN.sub(replace, html)
+
+
 def _protect_math(value):
     tokens = []
 
@@ -114,6 +130,7 @@ def render_task_body(value, task=None):
             conditional_escape(math),
         )
     html = _normalize_table_cells(html)
+    html = _normalize_f_headers(html)
     if (
         task is not None
         and getattr(task, 'topic', None) is not None

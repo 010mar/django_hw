@@ -2450,6 +2450,17 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertIn('<th>0</th>', rendered)
         self.assertNotIn('\xa0', rendered)
 
+    def test_f_header_drops_phantom_spacing(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body(
+            '<table><thead><tr>'
+            '<th>$\\phantom{00}$F$\\phantom{00}$</th>'
+            '</tr></thead></table>',
+        )
+        self.assertIn('<th>F</th>', rendered)
+        self.assertNotIn('phantom', rendered)
+
     def test_number_two_table_gets_fixed_width_class(self):
         from .templatetags.task_filters import render_task_body
 
