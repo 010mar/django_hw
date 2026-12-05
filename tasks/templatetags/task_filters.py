@@ -114,6 +114,17 @@ def render_task_body(value, task=None):
             conditional_escape(math),
         )
     html = _normalize_table_cells(html)
+    if (
+        task is not None
+        and getattr(task, 'topic', None) is not None
+        and task.topic.order == 2
+    ):
+        html = re.sub(
+            r'<table(?![^>]*\bclass=)',
+            '<table class="truth-table"',
+            html,
+            count=1,
+        )
     images = {}
     if task is not None:
         images = {

@@ -2450,6 +2450,21 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertIn('<th>0</th>', rendered)
         self.assertNotIn('\xa0', rendered)
 
+    def test_number_two_table_gets_fixed_width_class(self):
+        from .templatetags.task_filters import render_task_body
+
+        topic = Topic.objects.create(
+            bank=self.bank, name='Задание 2', order=2,
+        )
+        task = Task.objects.create(
+            title='2_1', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=topic,
+            body='<table><tr><th></th><th>F</th></tr>'
+                 '<tr><td>1</td><th>0</th></tr></table>',
+        )
+        rendered = render_task_body(task.body, task)
+        self.assertIn('<table class="truth-table">', rendered)
+
     def test_many_math_tokens_are_restored_exactly(self):
         from .templatetags.task_filters import render_task_body
 
