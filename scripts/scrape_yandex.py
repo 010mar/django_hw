@@ -15,6 +15,7 @@ import re
 import sys
 import time
 import uuid
+import zipfile
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -44,6 +45,8 @@ HTML_IMAGE_RE = re.compile(
 )
 MAX_IMAGE_SIZE = 10 * 1024 * 1024
 MAX_ATTACHMENT_SIZE = 20 * 1024 * 1024
+COMPRESS_EXTENSIONS = {'.csv', '.txt'}
+COMPRESS_THRESHOLD = 1024 * 1024
 
 
 def log(message: str) -> None:
@@ -253,6 +256,43 @@ def build_body(
     return body, images
 
 
+def save_attachment(
+    session: requests.Session,
+    url: str,
+    target: Path,
+    title: str,
+    counters: dict[str, int],
+) -> tuple[str, str] | None:
+    extension = Path(title).suffix.lower()
+    with session.get(url, stream=True, timeout=90) as response:
+        response.raise_for_status()
+        if extension in COMPRESS_EXTENSIONS:
+            data = response.content
+            if len(data) > MAX_ATTACHMENT_SIZE:
+                raise ValueError('file too large')
+            if len(data) > COMPRESS_THRESHOLD:
+                zip_target = target.with_name(target.name + '.zip')
+                with zipfile.ZipFile(
+                    zip_target, 'w', zipfile.ZIP_DEFLATED, compresslevel=9,
+                ) as archive:
+                    archive.writestr(title, data)
+                counters['compressed'] += 1
+                return zip_target.name, f'{title}.zip'
+            target.write_bytes(data)
+            return target.name, title
+
+        total = 0
+        with target.open('wb') as handle:
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > MAX_ATTACHMENT_SIZE:
+                    raise ValueError('file too large')
+                handle.write(chunk)
+    return target.name, title
+
+
 def build_attachments(
     session: requests.Session,
     item: dict,
@@ -270,14 +310,17 @@ def build_attachments(
         name = safe_filename(title, f'{item["task_id"][:8]}.{extension}')
         target = files_dir / f'{item["task_id"][:8]}_{name}'
         try:
-            download(session, url, target, MAX_ATTACHMENT_SIZE)
+            saved = save_attachment(session, url, target, title, counters)
         except (requests.RequestException, ValueError, OSError) as exc:
             counters['missing_files'] += 1
             log(f'    файл пропущен: {exc}')
             continue
+        if saved is None:
+            continue
+        file_name, original_name = saved
         attachments.append({
-            'file': f'files/{target.name}',
-            'original_name': title,
+            'file': f'files/{file_name}',
+            'original_name': original_name,
         })
         counters['files'] += 1
         time.sleep(0.05)
@@ -409,7 +452,7 @@ def main() -> int:
         selected = selected[:args.limit]
 
     counters = {
-        'tasks': 0, 'images': 0, 'files': 0,
+        'tasks': 0, 'images': 0, 'files': 0, 'compressed': 0,
         'missing_images': 0, 'missing_files': 0,
         'missing_answers': 0, 'skipped_resources': 0,
     }
@@ -457,6 +500,7 @@ def main() -> int:
     log(f'Готово: {counters["tasks"]} задач')
     log(
         f'Изображений: {counters["images"]}, файлов: {counters["files"]}, '
+        f'сжато в zip: {counters["compressed"]}, '
         f'без ответа: {counters["missing_answers"]}, '
         f'ошибок изображений: {counters["missing_images"]}, '
         f'ошибок файлов: {counters["missing_files"]}.',

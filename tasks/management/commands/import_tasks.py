@@ -59,6 +59,11 @@ class Command(BaseCommand):
             help="Добавить задачи в существующую базу, не удаляя старые",
         )
         parser.add_argument(
+            "--consume-media",
+            action="store_true",
+            help="Удалять исходные файлы после копирования в media",
+        )
+        parser.add_argument(
             "--skip-unanswered",
             action="store_true",
             help="Пропускать задачи без правильного ответа",
@@ -102,6 +107,7 @@ class Command(BaseCommand):
             raise CommandError("В экспорте нет подходящих задач.")
 
         author = self._resolve_author(options["author"])
+        self.consume_media = options["consume_media"]
         if options["dry_run"]:
             self._report_dry_run(tasks, media_dir)
             return
@@ -373,6 +379,8 @@ class Command(BaseCommand):
                     ),
                     file=File(fh, name=source_path.name),
                 )
+            if self.consume_media:
+                source_path.unlink(missing_ok=True)
 
         if task_type == Task.Type.GAP:
             for order, answer in enumerate(gaps, start=1):
