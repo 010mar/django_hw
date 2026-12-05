@@ -28,7 +28,7 @@ USER_AGENT = (
 )
 DEFAULT_BANK = 'Яндекс ЕГЭ Информатика'
 DIFFICULTY_MAP = {1: 0, 2: 1, 3: 2, 4: 2}
-ATTACHMENT_EXTENSIONS = {'xls', 'xlsx', 'ods', 'txt'}
+ATTACHMENT_EXTENSIONS = {'csv', 'xls', 'xlsx', 'ods', 'txt'}
 IMAGE_EXTENSIONS = {'.gif', '.jpeg', '.jpg', '.png', '.svg', '.webp'}
 CONTENT_TYPE_EXTENSIONS = {
     'image/gif': '.gif',
@@ -333,6 +333,7 @@ def build_task(
         'images': images,
         'attachments': attachments,
         'missing_answer': not answers,
+        'series_id': item.get('task_series_id'),
         'source_url': (
             f'https://education.yandex.ru/ege/inf/task/{item["task_id"]}'
         ),

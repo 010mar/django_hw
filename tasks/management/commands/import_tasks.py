@@ -1,5 +1,6 @@
 import json
 import re
+from collections import defaultdict
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -252,6 +253,7 @@ class Command(BaseCommand):
     def _import_tasks(self, bank, author, media_dir, tasks, topics, options):
         counters = {"created": 0, "skipped": 0, "missing_files": 0}
         sequences = self._initial_sequences(topics)
+        created_by_external = {}
         for index, payload in enumerate(tasks, start=1):
             topic_name = payload.get("topic") or f"Задание {payload.get('number')}"
             topic = topics[topic_name]
@@ -259,7 +261,7 @@ class Command(BaseCommand):
             sequences[topic.pk] = sequence
             try:
                 with transaction.atomic():
-                    self._create_task(
+                    task = self._create_task(
                         bank, topic, author, media_dir, payload,
                         sequence, counters,
                     )
@@ -269,17 +271,43 @@ class Command(BaseCommand):
                     f"Задача {payload.get('external_id')}: ошибка {exc}",
                 )
                 continue
+            external_id = payload.get("external_id")
+            if external_id:
+                created_by_external[external_id] = task
             counters["created"] += 1
             if counters["created"] % 100 == 0:
                 self.stdout.write(f"Импортировано: {counters['created']}")
 
+        linked = self._link_related_series(tasks, created_by_external)
         self.stdout.write(
             self.style.SUCCESS(
                 f"Готово: создано {counters['created']}, "
                 f"пропущено {counters['skipped']}, "
-                f"не найдено файлов {counters['missing_files']}.",
+                f"не найдено файлов {counters['missing_files']}, "
+                f"связано задач {linked}.",
             ),
         )
+
+    def _link_related_series(self, tasks, created_by_external):
+        groups = defaultdict(list)
+        for payload in tasks:
+            series_id = payload.get("series_id")
+            external_id = payload.get("external_id")
+            task = created_by_external.get(external_id)
+            if series_id and task is not None:
+                groups[series_id].append(task)
+        linked = 0
+        for group in groups.values():
+            if len(group) < 2:
+                continue
+            for task in group:
+                other_ids = [
+                    other.pk for other in group if other.pk != task.pk
+                ]
+                if other_ids:
+                    task.related_tasks.add(*other_ids)
+            linked += len(group)
+        return linked
 
     def _create_task(
         self, bank, topic, author, media_dir, payload, sequence, counters,
@@ -354,3 +382,4 @@ class Command(BaseCommand):
                     answers=answer or "",
                     order=order,
                 )
+        return task

@@ -9,7 +9,7 @@ from django.dispatch import receiver
 from django.urls import reverse
 
 IMAGE_TOKEN_PATTERN = re.compile(r'\[\[img:([0-9a-fA-F-]{36})\]\]')
-ALLOWED_ATTACHMENT_EXTENSIONS = ('xls', 'xlsx', 'ods', 'txt')
+ALLOWED_ATTACHMENT_EXTENSIONS = ('csv', 'xls', 'xlsx', 'ods', 'txt')
 
 
 class TaskBank(models.Model):
