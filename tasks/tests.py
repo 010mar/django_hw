@@ -2437,6 +2437,19 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertIn('«$*$»', rendered)
         self.assertIn('$19?71*32?$,', rendered)
 
+    def test_table_cells_are_trimmed_without_breaking_thead(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body(
+            '<table><thead><tr><th>\xa0\xa0</th><th>\xa0\xa0F\xa0</th></tr></thead>'
+            '<tbody><tr><td>1</td><th>\xa0\xa00\xa0\xa0</th></tr></tbody></table>',
+        )
+        self.assertIn('<thead>', rendered)
+        self.assertIn('<th></th>', rendered)
+        self.assertIn('<th>F</th>', rendered)
+        self.assertIn('<th>0</th>', rendered)
+        self.assertNotIn('\xa0', rendered)
+
     def test_many_math_tokens_are_restored_exactly(self):
         from .templatetags.task_filters import render_task_body
 

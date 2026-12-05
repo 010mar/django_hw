@@ -26,6 +26,10 @@ MATH_PATTERN = re.compile(
 )
 TRAILING_BACKSLASH_PATTERN = re.compile(r'\\[ \t]*(?=\r?\n)')
 SPACE_BEFORE_PUNCT_PATTERN = re.compile(r'(\$[^$\n]+\$)[ \t]+([,.;:])')
+TABLE_CELL_PATTERN = re.compile(
+    r'<(?P<tag>td|th)(?P<attrs>(?:\s[^>]*)?)>(?P<content>.*?)</(?P=tag)>',
+    re.DOTALL | re.IGNORECASE,
+)
 ALLOWED_TAGS = {
     'a', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2',
     'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'li', 'ol', 'p', 'pre',
@@ -66,6 +70,22 @@ def _normalize_block_math(value):
     return SPACE_BEFORE_PUNCT_PATTERN.sub(r'\1\2', value)
 
 
+def _normalize_table_cells(html):
+    def replace(match):
+        content = match.group('content')
+        if '<' in content:
+            return match.group(0)
+        content = content.replace('\xa0', ' ').replace('&nbsp;', ' ')
+        content = ' '.join(content.split())
+        return (
+            f'<{match.group("tag")}{match.group("attrs")}>'
+            f'{content}'
+            f'</{match.group("tag")}>'
+        )
+
+    return TABLE_CELL_PATTERN.sub(replace, html)
+
+
 def _protect_math(value):
     tokens = []
 
@@ -93,6 +113,7 @@ def render_task_body(value, task=None):
             f'@@MATH{index}@@',
             conditional_escape(math),
         )
+    html = _normalize_table_cells(html)
     images = {}
     if task is not None:
         images = {

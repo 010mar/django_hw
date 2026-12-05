@@ -17,13 +17,27 @@
         .js-math th,
         .js-math td {
             border: 1px solid #adb5bd;
-            padding: .3rem .55rem;
+            min-width: 2.1rem;
+            height: 2.1rem;
+            padding: .25rem .45rem;
             text-align: center;
             vertical-align: middle;
         }
-        .js-math th {
+        .js-math thead th {
             background: #f1f3f5;
             font-weight: 600;
+        }
+        .js-math tbody th {
+            background: transparent;
+            font-weight: 400;
+        }
+        .js-math th.vertical-text {
+            writing-mode: vertical-rl;
+            transform: rotate(180deg);
+            white-space: nowrap;
+            width: 1.4rem;
+            min-width: 1.4rem;
+            padding: .2rem .1rem;
         }
         .js-math td.filled {
             background: #e9ecef;
@@ -37,11 +51,13 @@
         .js-math .graph-container > table {
             flex: 0 1 auto;
             max-width: 100%;
+            order: 1;
         }
         .js-math .graph-container > p,
         .js-math .graph-container > img {
             flex: 0 1 auto;
             margin: 0;
+            order: 2;
         }
         .js-math .graph-container img {
             height: auto;
