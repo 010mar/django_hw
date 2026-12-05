@@ -71,7 +71,7 @@ def _protect_math(value):
 
     def replace(match):
         tokens.append(match.group(0))
-        return f'MATHPLACEHOLDER{len(tokens) - 1}'
+        return f'@@MATH{len(tokens) - 1}@@'
 
     return MATH_PATTERN.sub(replace, value), tokens
 
@@ -90,7 +90,7 @@ def render_task_body(value, task=None):
     )
     for index, math in enumerate(math_tokens):
         html = html.replace(
-            f'MATHPLACEHOLDER{index}',
+            f'@@MATH{index}@@',
             conditional_escape(math),
         )
     images = {}

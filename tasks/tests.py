@@ -2437,6 +2437,15 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertIn('«$*$»', rendered)
         self.assertIn('$19?71*32?$,', rendered)
 
+    def test_many_math_tokens_are_restored_exactly(self):
+        from .templatetags.task_filters import render_task_body
+
+        body = ' '.join(f'${index}$' for index in range(15))
+        rendered = render_task_body(body)
+        for index in range(15):
+            self.assertIn(f'${index}$', rendered)
+        self.assertNotIn('MATH', rendered)
+
     def test_trailing_markdown_backslash_is_removed(self):
         from .templatetags.task_filters import render_task_body
 
