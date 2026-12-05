@@ -30,6 +30,10 @@ TABLE_CELL_PATTERN = re.compile(
     r'<(?P<tag>td|th)(?P<attrs>(?:\s[^>]*)?)>(?P<content>.*?)</(?P=tag)>',
     re.DOTALL | re.IGNORECASE,
 )
+CODE_PATTERN = re.compile(r'<code>(.*?)</code>', re.DOTALL)
+CYRILLIC_TEXT_PATTERN = re.compile(r'[А-Яа-яЁё0-9\s,;:.\-—«»]+')
+SHORT_CODE_PATTERN = re.compile(r'[A-Za-zА-Яа-яЁё0-9!?+\-*/=<>]{1,3}')
+TEXTBF_PATTERN = re.compile(r'\\textbf\{([^{}]*)\}', re.DOTALL)
 ALLOWED_TAGS = {
     'a', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2',
     'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'li', 'ol', 'p', 'pre',
@@ -102,6 +106,43 @@ def _normalize_f_headers(html):
     return TABLE_CELL_PATTERN.sub(replace, html)
 
 
+def _normalize_cyrillic_code(html):
+    def replace(match):
+        content = match.group(1)
+        if (
+            re.search(r'[А-Яа-яЁё]', content)
+            and CYRILLIC_TEXT_PATTERN.fullmatch(content)
+        ) or SHORT_CODE_PATTERN.fullmatch(content):
+            return content
+        return match.group(0)
+
+    return CODE_PATTERN.sub(replace, html)
+
+
+def _normalize_cyrillic_math_token(token):
+    if token.startswith('$$') and token.endswith('$$'):
+        inner = token[2:-2]
+    elif token.startswith('$') and token.endswith('$'):
+        inner = token[1:-1]
+    elif token.startswith('\\(') and token.endswith('\\)'):
+        inner = token[2:-2]
+    elif token.startswith('\\[') and token.endswith('\\]'):
+        inner = token[2:-2]
+    else:
+        return None
+
+    if (
+        re.search(r'[А-Яа-яЁё]', inner)
+        and not re.search(r'[\\{}]', inner)
+    ):
+        return inner
+
+    textbf = TEXTBF_PATTERN.fullmatch(inner)
+    if textbf and re.search(r'[А-Яа-яЁё]', textbf.group(1)):
+        return textbf.group(1)
+    return None
+
+
 def _protect_math(value):
     tokens = []
 
@@ -118,6 +159,10 @@ def render_task_body(value, task=None):
         return ''
     value = _normalize_block_math(value)
     value, math_tokens = _protect_math(value)
+    math_tokens = [
+        _normalize_cyrillic_math_token(token) or token
+        for token in math_tokens
+    ]
     value = TRAILING_BACKSLASH_PATTERN.sub('', value)
     html = markdown.markdown(
         value,
@@ -131,6 +176,7 @@ def render_task_body(value, task=None):
         )
     html = _normalize_table_cells(html)
     html = _normalize_f_headers(html)
+    html = _normalize_cyrillic_code(html)
     if (
         task is not None
         and getattr(task, 'topic', None) is not None

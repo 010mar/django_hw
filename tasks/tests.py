@@ -2437,6 +2437,31 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertIn('«$*$»', rendered)
         self.assertIn('$19?71*32?$,', rendered)
 
+    def test_cyrillic_code_spans_are_plain_text(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body('буквы: `Г`, `Е`, `Ж`', None)
+        self.assertNotIn('<code>', rendered)
+        self.assertIn('Г', rendered)
+
+    def test_cyrillic_math_is_plain_text(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body(
+            'буквы $Г$, $Е$, а также $А, B, C, D$', None,
+        )
+        self.assertNotIn('$Г$', rendered)
+        self.assertNotIn('$А, B, C, D$', rendered)
+        self.assertIn('Г', rendered)
+
+    def test_textbf_cyrillic_becomes_strong_text(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body('это $\\textbf{обратному}$', None)
+        self.assertIn('обратному', rendered)
+        self.assertNotIn('\\textbf', rendered)
+        self.assertNotIn('$', rendered)
+
     def test_table_cells_are_trimmed_without_breaking_thead(self):
         from .templatetags.task_filters import render_task_body
 
