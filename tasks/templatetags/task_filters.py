@@ -13,6 +13,19 @@ register = template.Library()
 
 BR_TAG_PATTERN = re.compile(r'&lt;br\s*/?&gt;', re.IGNORECASE)
 MARKDOWN_EXTENSIONS = ('tables', 'fenced_code', 'nl2br', 'sane_lists')
+BLOCK_MATH_PATTERN = re.compile(
+    r'(?m)^[ \t]*\$[ \t]*\r?\n(.*?)\r?\n[ \t]*\$[ \t]*\\?[ \t]*$',
+    re.DOTALL,
+)
+MATH_PATTERN = re.compile(
+    r'\$\$.*?\$\$'
+    r'|(?<!\\)\$(?!\$)[^$\n]+?\$(?!\$)'
+    r'|\\\(.*?\\\)'
+    r'|\\\[.*?\\\]',
+    re.DOTALL,
+)
+TRAILING_BACKSLASH_PATTERN = re.compile(r'\\[ \t]*(?=\r?\n)')
+SPACE_BEFORE_PUNCT_PATTERN = re.compile(r'(\$[^$\n]+\$)[ \t]+([,.;:])')
 ALLOWED_TAGS = {
     'a', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2',
     'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'li', 'ol', 'p', 'pre',
@@ -38,15 +51,48 @@ def render_block_text(value):
     return mark_safe(text)
 
 
+def _normalize_block_math(value):
+    value = value.replace('\r\n', '\n').replace('\r', '\n')
+
+    def replace(match):
+        lines = [
+            line.strip()
+            for line in match.group(1).splitlines()
+            if line.strip()
+        ]
+        return '$$' + ' \\\\ '.join(lines) + '$$'
+
+    value = BLOCK_MATH_PATTERN.sub(replace, value)
+    return SPACE_BEFORE_PUNCT_PATTERN.sub(r'\1\2', value)
+
+
+def _protect_math(value):
+    tokens = []
+
+    def replace(match):
+        tokens.append(match.group(0))
+        return f'MATHPLACEHOLDER{len(tokens) - 1}'
+
+    return MATH_PATTERN.sub(replace, value), tokens
+
+
 @register.filter
 def render_task_body(value, task=None):
     if not value:
         return ''
+    value = _normalize_block_math(value)
+    value, math_tokens = _protect_math(value)
+    value = TRAILING_BACKSLASH_PATTERN.sub('', value)
     html = markdown.markdown(
         value,
         extensions=MARKDOWN_EXTENSIONS,
         output_format='html5',
     )
+    for index, math in enumerate(math_tokens):
+        html = html.replace(
+            f'MATHPLACEHOLDER{index}',
+            conditional_escape(math),
+        )
     images = {}
     if task is not None:
         images = {

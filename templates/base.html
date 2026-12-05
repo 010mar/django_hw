@@ -28,6 +28,25 @@
         .js-math td.filled {
             background: #e9ecef;
         }
+        .js-math .graph-container {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            gap: 1rem;
+        }
+        .js-math .graph-container > table {
+            flex: 0 1 auto;
+            max-width: 100%;
+        }
+        .js-math .graph-container > p,
+        .js-math .graph-container > img {
+            flex: 0 1 auto;
+            margin: 0;
+        }
+        .js-math .graph-container img {
+            height: auto;
+            max-width: 100%;
+        }
         @media (min-width: 768px) {
             main.container,
             nav.navbar > .container {

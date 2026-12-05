@@ -2417,6 +2417,35 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertContains(response, 'Строка 1<br>Строка 2')
         self.assertNotContains(response, '&lt;br&gt;')
 
+    def test_multiline_math_is_normalized(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body(
+            '$\r\n\\phantom{1} F(n)=1\r\n$\\\r\n$\r\nF(n)=2\r\n$',
+        )
+        self.assertIn('$$\\phantom{1} F(n)=1$$', rendered)
+        self.assertIn('$$F(n)=2$$', rendered)
+        self.assertNotIn('$<br>\\phantom', rendered)
+
+    def test_math_asterisks_are_not_markdown_emphasis(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body(
+            'символ «$*$» и маска $19?71*32?$ , ответ',
+        )
+        self.assertNotIn('<em>', rendered)
+        self.assertIn('«$*$»', rendered)
+        self.assertIn('$19?71*32?$,', rendered)
+
+    def test_trailing_markdown_backslash_is_removed(self):
+        from .templatetags.task_filters import render_task_body
+
+        rendered = render_task_body(
+            '**A. Прибавь 1** \\\n**B. Поменяй местами**',
+        )
+        self.assertNotIn('\\', rendered)
+        self.assertIn('Прибавь 1', rendered)
+
 
 class TaskTrainTests(DjangoTestCase):
     def setUp(self):
