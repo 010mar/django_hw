@@ -35,7 +35,10 @@
 
 <div class="row">
     <div class="col-lg-8">
-        <h5 class="mb-3">Задачи варианта (<span id="lesson-task-count">{{ lesson.entries.count }}</span>)</h5>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="mb-0">Задачи варианта (<span id="lesson-task-count">{{ lesson.entries.count }}</span>)</h5>
+            <a href="{{ create_task_url }}" class="btn btn-success btn-sm">+ Создать задачу</a>
+        </div>
         {% for entry in lesson.task_entries %}
             <div class="card mb-3">
                 <div class="card-body">
@@ -155,7 +158,7 @@
                     </noscript>
                 </form>
                 <p class="text-muted small mt-3 mb-0">
-                    Нет подходящей задачи? <a href="{% url 'task_create' %}">Создайте её</a>.
+                    Нет подходящей задачи? <a href="{{ create_task_url }}">Создайте новую</a> — она сразу попадёт в этот пробник.
                 </p>
             </div>
         </div>

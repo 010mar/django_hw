@@ -1,7 +1,7 @@
 import re
 
 from django import forms
-from django.db.models import Case, When
+from django.db.models import Case, Q, When
 
 from .models import (
     AnswerOption,
@@ -79,20 +79,6 @@ class TaskForm(forms.ModelForm):
         self.fields['points'].required = False
         self.fields['topic'].required = True
         self.fields['topic'].empty_label = None
-        if user is not None:
-            self.fields['bank'].queryset = (
-                TaskBank.objects.filter(
-                    author=user,
-                    name__in=['Информатика ЕГЭ', 'Информатика ОГЭ'],
-                ).order_by(
-                    Case(
-                        When(name='Информатика ЕГЭ', then=0),
-                        When(name='Информатика ОГЭ', then=1),
-                    )
-                )
-            )
-            self.fields['bank'].empty_label = None
-            self.fields['bank'].required = True
         bank_id = None
         if self.data:
             bank_id = self.data.get('bank')
@@ -100,6 +86,27 @@ class TaskForm(forms.ModelForm):
             bank_id = self.instance.bank_id
         elif self.initial.get('bank'):
             bank_id = self.initial.get('bank')
+        if user is not None:
+            bank_filter = Q(
+                name__in=['Информатика ЕГЭ', 'Информатика ОГЭ'],
+            )
+            try:
+                extra_bank_id = int(bank_id) if bank_id else None
+            except (TypeError, ValueError):
+                extra_bank_id = None
+            if extra_bank_id:
+                bank_filter |= Q(pk=extra_bank_id)
+            self.fields['bank'].queryset = (
+                TaskBank.objects.filter(bank_filter, author=user).order_by(
+                    Case(
+                        When(name='Информатика ЕГЭ', then=0),
+                        When(name='Информатика ОГЭ', then=1),
+                        default=2,
+                    )
+                )
+            )
+            self.fields['bank'].empty_label = None
+            self.fields['bank'].required = True
         if bank_id and user is not None:
             self.fields['topic'].queryset = Topic.objects.filter(
                 bank_id=bank_id, bank__author=user

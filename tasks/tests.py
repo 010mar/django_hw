@@ -510,6 +510,17 @@ class CourseViewTests(DjangoTestCase):
         self.assertContains(response, '+ Добавить пробник')
         self.assertNotContains(response, '+ Добавить модуль')
 
+    def test_flat_course_opens_new_probnik_editor(self):
+        course = Course.objects.create(
+            title='probniki ЕГЭ', author=self.teacher, flat_modules=True,
+        )
+        response = self.client.post(reverse('module_create', args=[course.pk]), {
+            'title': 'Пробник 1',
+            'description': 'Описание',
+        })
+        lesson = course.modules.get().lessons.get()
+        self.assertRedirects(response, reverse('lesson_detail', args=[lesson.pk]))
+
     def test_flat_course_lesson_links_preview_and_editor(self):
         course = Course.objects.create(
             title='probniki ЕГЭ', author=self.teacher, flat_modules=True,
@@ -1526,6 +1537,73 @@ class TaskCrudViewTests(DjangoTestCase):
         self.assertRedirects(response, task.get_absolute_url())
         self.assertEqual(task.task_number, '1_1')
 
+
+    def test_create_task_from_lesson_adds_it_to_lesson(self):
+        lesson = Lesson.objects.create(title='Пробник', author=self.teacher)
+        data = self._short_answer_data()
+        data['lesson_id'] = str(lesson.pk)
+        response = self.client.post(reverse('task_create'), data)
+        task = Task.objects.latest('pk')
+        entry = lesson.entries.get(task=task)
+        self.assertEqual(entry.order, 1)
+        self.assertEqual(task.task_number, '1_1')
+        self.assertTrue(
+            response.url.startswith(reverse('lesson_detail', args=[lesson.pk]))
+        )
+        self.assertIn(f'bank={self.bank.pk}', response.url)
+        self.assertIn(f'topic={self.topic.pk}', response.url)
+
+    def test_create_task_from_lesson_appends_to_existing_tasks(self):
+        lesson = Lesson.objects.create(title='Пробник', author=self.teacher)
+        existing = Task.objects.create(
+            title='Старая', author=self.teacher, bank=self.bank, topic=self.topic,
+        )
+        LessonTask.objects.create(lesson=lesson, task=existing, order=4)
+        data = self._short_answer_data()
+        data['lesson_id'] = str(lesson.pk)
+        self.client.post(reverse('task_create'), data)
+        task = Task.objects.latest('pk')
+        self.assertEqual(lesson.entries.get(task=task).order, 5)
+
+    def test_lesson_context_preselects_bank_topic_and_keeps_lesson(self):
+        lesson = Lesson.objects.create(title='Пробник', author=self.teacher)
+        response = self.client.get(reverse('task_create'), {
+            'lesson': lesson.pk,
+            'bank': self.bank.pk,
+            'topic': self.topic.pk,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['lesson'], lesson)
+        self.assertEqual(
+            str(response.context['form']['bank'].value()), str(self.bank.pk),
+        )
+        self.assertEqual(
+            str(response.context['form']['topic'].value()), str(self.topic.pk),
+        )
+        self.assertContains(response, f'name="lesson_id" value="{lesson.pk}"')
+
+    def test_task_create_rejects_foreign_lesson(self):
+        other = User.objects.create_user(
+            username='other-teacher', password='pass12345',
+            role=User.Role.TEACHER,
+        )
+        foreign = Lesson.objects.create(title='Чужой', author=other)
+        response = self.client.get(reverse('task_create'), {'lesson': foreign.pk})
+        self.assertEqual(response.status_code, 404)
+
+    def test_lesson_detail_links_to_contextual_task_create(self):
+        lesson = Lesson.objects.create(title='Пробник', author=self.teacher)
+        response = self.client.get(
+            reverse('lesson_detail', args=[lesson.pk]),
+            {'bank': self.bank.pk, 'topic': self.topic.pk},
+        )
+        self.assertContains(response, 'Создайте новую')
+        self.assertContains(response, f'lesson={lesson.pk}')
+
+    def test_task_form_includes_context_bank_outside_default(self):
+        other_bank = TaskBank.objects.create(name='Другая база', author=self.teacher)
+        form = TaskForm(user=self.teacher, initial={'bank': other_bank.pk})
+        self.assertIn(other_bank, form.fields['bank'].queryset)
 
     def test_delete_task(self):
         task = Task.objects.create(title='Удаляемая', author=self.teacher)

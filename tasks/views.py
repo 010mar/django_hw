@@ -333,15 +333,31 @@ def _validate_formsets(task, option_formset, case_formset, block_formset):
 
 @teacher_required
 def task_create(request):
-    initial_bank = request.GET.get('bank') or None
+    lesson_id = _parse_id(request.GET.get('lesson') or request.POST.get('lesson_id'))
+    lesson = None
+    if lesson_id:
+        lesson = get_object_or_404(Lesson, pk=lesson_id, author=request.user)
+    initial_bank = _parse_id(request.GET.get('bank'))
     if initial_bank and not TaskBank.objects.filter(
             pk=initial_bank, author=request.user).exists():
         initial_bank = None
+    initial_topic = _parse_id(request.GET.get('topic'))
+    if initial_topic and not Topic.objects.filter(
+            pk=initial_topic, bank__author=request.user).exists():
+        initial_topic = None
+    if initial_bank and initial_topic and not Topic.objects.filter(
+            pk=initial_topic, bank_id=initial_bank).exists():
+        initial_topic = None
+    initial = {}
+    if initial_bank:
+        initial['bank'] = initial_bank
+    if initial_topic:
+        initial['topic'] = initial_topic
     form = TaskForm(
         request.POST or None,
         request.FILES or None,
         user=request.user,
-        initial={'bank': initial_bank} if initial_bank else None,
+        initial=initial or None,
     )
     option_formset = AnswerOptionFormSet(
         request.POST or None,
@@ -408,10 +424,34 @@ def task_create(request):
                 else:
                     task.blocks.all().delete()
                 _save_attachments(task, attachments)
+                if lesson is not None:
+                    next_order = (
+                        lesson.entries.aggregate(Max('order'))['order__max'] or 0
+                    ) + 1
+                    LessonTask.objects.get_or_create(
+                        lesson=lesson,
+                        task=task,
+                        defaults={'order': next_order},
+                    )
+                    messages.success(request, 'Задача создана и добавлена в пробник.')
+                    url = reverse('lesson_detail', args=[lesson.pk])
+                    params = {}
+                    if task.bank_id:
+                        params['bank'] = task.bank_id
+                    if task.topic_id:
+                        params['topic'] = task.topic_id
+                    if params:
+                        url += '?' + urlencode(params)
+                    return redirect(url)
                 messages.success(request, 'Задача создана.')
                 return redirect(task.get_absolute_url())
             for error in formset_errors:
                 messages.error(request, error)
+    cancel_url = (
+        reverse('lesson_detail', args=[lesson.pk])
+        if lesson is not None
+        else reverse('task_list')
+    )
     return render(request, 'tasks/task_form.html', {
         'form': form,
         'option_formset': option_formset,
@@ -420,6 +460,8 @@ def task_create(request):
         'all_topics': Topic.objects.filter(bank__author=request.user).select_related('bank'),
         'inline_images': _inline_images_for_request(request),
         'is_create': True,
+        'lesson': lesson,
+        'cancel_url': cancel_url,
     })
 
 
@@ -638,6 +680,12 @@ def lesson_detail(request, pk):
     lesson_task_ids = set(
         lesson.entries.values_list('task_id', flat=True)
     )
+    create_params = {'lesson': lesson.pk}
+    if bank_id:
+        create_params['bank'] = bank_id
+    if topic_id:
+        create_params['topic'] = topic_id
+    create_task_url = reverse('task_create') + '?' + urlencode(create_params)
     return render(request, 'tasks/lesson_detail.html', {
         'lesson': lesson,
         'banks': banks,
@@ -647,6 +695,7 @@ def lesson_detail(request, pk):
         'current_bank_id': bank_id,
         'current_topic': current_topic,
         'lesson_task_ids': lesson_task_ids,
+        'create_task_url': create_task_url,
     })
 
 
@@ -1341,8 +1390,9 @@ def module_create(request, pk):
                 course.modules.aggregate(Max('order'))['order__max'] or 0
             ) + 1
             module.save()
+            lesson = None
             if course.flat_modules:
-                Lesson.objects.create(
+                lesson = Lesson.objects.create(
                     module=module,
                     title=module.title,
                     description=module.description,
@@ -1352,6 +1402,8 @@ def module_create(request, pk):
                 messages.success(request, 'Пробник добавлен.')
             else:
                 messages.success(request, 'Модуль добавлен.')
+            if lesson is not None:
+                return redirect('lesson_detail', pk=lesson.pk)
         else:
             messages.error(request, 'Не удалось добавить модуль. Проверьте название и дату.')
     return redirect('course_detail', pk=course.pk)
