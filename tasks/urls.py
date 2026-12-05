@@ -18,6 +18,7 @@ urlpatterns = [
     path('banks/<int:bank_pk>/tasks/<int:pk>/edit/', views.task_edit, name='bank_task_edit'),
     path('banks/<int:bank_pk>/tasks/<int:pk>/delete/', views.task_delete, name='bank_task_delete'),
     path('tasks/<int:pk>/', views.task_detail, name='task_detail'),
+    path('tasks/<int:pk>/train/', views.task_train, name='task_train'),
     path('tasks/<int:pk>/edit/', views.task_edit, name='task_edit'),
     path('tasks/<int:pk>/delete/', views.task_delete, name='task_delete'),
     path('lessons/', views.lesson_list, name='lesson_list'),

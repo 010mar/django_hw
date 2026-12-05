@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from PIL import Image
 
 from accounts.decorators import teacher_required
+from sandbox.runner import get_runner
 
 from .forms import (
     AnswerOptionFormSet,
@@ -112,7 +113,10 @@ def bank_detail(request, pk):
     tasks = (
         bank.tasks
         .select_related('author', 'topic')
-        .order_by('topic__order', 'pk')
+        .prefetch_related(
+            'answer_options', 'attachments', 'blocks', 'inline_images',
+            'related_tasks', 'test_cases',
+        )
     )
     topics = (
         bank.topics
@@ -120,24 +124,53 @@ def bank_detail(request, pk):
         .order_by('order', 'name')
     )
 
-    topic_id = request.GET.get('topic_id', '').strip()
+    topic_id = _parse_id(request.GET.get('topic_id'))
     current_topic = None
     if topic_id:
-        try:
-            current_topic = topics.get(pk=int(topic_id))
+        current_topic = topics.filter(pk=topic_id).first()
+        if current_topic:
             tasks = tasks.filter(topic=current_topic)
-        except (ValueError, Topic.DoesNotExist):
-            pass
 
-    page_obj = Paginator(tasks, PAGE_SIZE).get_page(request.GET.get('page'))
+    task_type = request.GET.get('type', '').strip()
+    if task_type in Task.Type.values:
+        tasks = tasks.filter(type=task_type)
+    source = request.GET.get('source', '').strip()
+    if source in Task.Source.values:
+        tasks = tasks.filter(source=source)
+    difficulty = request.GET.get('difficulty', '').strip()
+    if difficulty in Task.Difficulty.values:
+        tasks = tasks.filter(difficulty=difficulty)
+    number_query = request.GET.get('number', '').strip()
+    if number_query:
+        tasks = tasks.filter(task_number__icontains=number_query)
+    order = request.GET.get('order', 'new')
+    if order == 'old':
+        tasks = tasks.order_by('created_at', 'pk')
+    else:
+        tasks = tasks.order_by('-created_at', '-pk')
+    show_related = request.GET.get('related') == '1'
+
+    page_obj = Paginator(tasks, 20).get_page(request.GET.get('page'))
     return render(request, 'tasks/bank_detail.html', {
         'bank': bank,
+        'all_banks': TaskBank.objects.filter(
+            author=request.user,
+        ).order_by('name'),
         'topics': topics,
         'tasks': page_obj.object_list,
         'page_obj': page_obj,
         'querystring': _querystring_without_page(request),
         'current_topic': current_topic,
         'topic_form': TopicForm(),
+        'current_type': task_type,
+        'current_source': source,
+        'current_difficulty': difficulty,
+        'current_order': order,
+        'number_query': number_query,
+        'show_related': show_related,
+        'type_choices': Task.Type.choices,
+        'source_choices': Task.Source.choices,
+        'difficulty_choices': Task.Difficulty.choices,
     })
 
 
@@ -535,6 +568,97 @@ def task_detail(request, pk, bank_pk=None):
     if request.path != canonical_url:
         return redirect(canonical_url)
     return render(request, 'tasks/task_detail.html', {'task': task})
+
+
+def _trainer_result(request, task):
+    details = []
+    if task.type == Task.Type.TEXT:
+        if task.answer_mode == Task.AnswerMode.CHOICE:
+            option_id = _parse_id(request.POST.get('answer_option'))
+            option = task.answer_options.filter(pk=option_id).first()
+            if option is None:
+                return {
+                    'correct': False,
+                    'details': ['Выберите вариант ответа.'],
+                }
+            details.append(f'Ваш ответ: {option.text}')
+            return {'correct': option.is_correct, 'details': details}
+        given = (request.POST.get('answer_text') or '').strip()
+        details.append(f'Ваш ответ: {given or "—"}')
+        if not task.is_short_answer_correct(given):
+            details.append(f'Правильный ответ: {task.correct_answer}')
+        return {'correct': task.is_short_answer_correct(given), 'details': details}
+
+    if task.type == Task.Type.GAP:
+        blocks = list(task.blocks.all())
+        correct_count = 0
+        gap_count = 0
+        for index, block in enumerate(blocks, start=1):
+            if block.kind != TaskBlock.Kind.GAP:
+                continue
+            gap_count += 1
+            value = request.POST.get(f'gap_{index}', '')
+            is_correct = block.is_correct(
+                value, case_sensitive=task.case_sensitive,
+            )
+            if is_correct:
+                correct_count += 1
+            if task.show_cell_results or not is_correct:
+                details.append(
+                    f'Пропуск {gap_count}: '
+                    f'{"верно" if is_correct else "неверно"}',
+                )
+        all_correct = bool(gap_count) and correct_count == gap_count
+        return {
+            'correct': all_correct,
+            'partial': bool(correct_count) and not all_correct,
+            'details': details,
+        }
+
+    code = request.POST.get('code', '')
+    tests = list(task.test_cases.all().order_by('order', 'id'))
+    if not tests:
+        return {
+            'correct': False,
+            'details': ['У задачи не настроены тесты.'],
+        }
+    runner = get_runner()
+    all_correct = True
+    for test in tests:
+        result = runner.check(
+            code,
+            input_data=test.input_data,
+            expected_output=test.expected_output,
+            time_limit_ms=task.time_limit_ms,
+            memory_limit_mb=task.memory_limit_mb,
+        )
+        label = 'Открытый' if test.is_public else 'Скрытый'
+        if result.verdict == 'ok':
+            details.append(f'Тест {label}: OK')
+            continue
+        all_correct = False
+        if result.verdict == 'tle':
+            details.append(f'Тест {label}: превышено время')
+        elif result.verdict == 're':
+            details.append(f'Тест {label}: ошибка выполнения')
+        elif result.verdict == 'ce':
+            details.append(f'Ошибка компиляции: {result.details}')
+        else:
+            details.append(f'Тест {label}: неправильный ответ')
+        break
+    return {'correct': all_correct, 'details': details}
+
+
+@teacher_required
+def task_train(request, pk, bank_pk=None):
+    task = _get_task(request, pk, bank_pk)
+    result = None
+    if request.method == 'POST':
+        result = _trainer_result(request, task)
+    return render(request, 'tasks/task_train.html', {
+        'task': task,
+        'result': result,
+    })
 
 
 @teacher_required

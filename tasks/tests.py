@@ -1910,15 +1910,75 @@ class TaskTopicTests(DjangoTestCase):
     def test_bank_detail_paginates_tasks(self):
         self._bulk_tasks(120)
         response = self.client.get(reverse('bank_detail', args=[self.bank.pk]))
-        self.assertEqual(len(response.context['tasks']), 100)
-        self.assertEqual(response.context['page_obj'].paginator.num_pages, 2)
-        self.assertContains(response, '1 из 2')
+        self.assertEqual(len(response.context['tasks']), 20)
+        self.assertEqual(response.context['page_obj'].paginator.num_pages, 6)
+        self.assertContains(response, '1 из 6')
 
         response = self.client.get(
             reverse('bank_detail', args=[self.bank.pk]), {'page': 2},
         )
         self.assertEqual(len(response.context['tasks']), 20)
-        self.assertContains(response, '2 из 2')
+        self.assertContains(response, '2 из 6')
+
+    def test_bank_detail_filters_by_type_source_and_difficulty(self):
+        topic = Topic.objects.create(bank=self.bank, name='Логика', order=1)
+        yandex_task = Task.objects.create(
+            title='Задача-текст', author=self.teacher, bank=self.bank, topic=topic,
+            type=Task.Type.TEXT, source=Task.Source.YANDEX,
+            difficulty=Task.Difficulty.EASY, task_number='1_1',
+        )
+        author_task = Task.objects.create(
+            title='Задача-пропуски', author=self.teacher, bank=self.bank, topic=topic,
+            type=Task.Type.GAP, source=Task.Source.AUTHOR,
+            difficulty=Task.Difficulty.HARD, task_number='1_2',
+        )
+        response = self.client.get(
+            reverse('bank_detail', args=[self.bank.pk]), {'type': 'gap'},
+        )
+        self.assertContains(response, author_task.title)
+        self.assertNotContains(response, yandex_task.title)
+
+        response = self.client.get(
+            reverse('bank_detail', args=[self.bank.pk]), {'source': 'yandex'},
+        )
+        self.assertContains(response, yandex_task.title)
+        self.assertNotContains(response, author_task.title)
+
+        response = self.client.get(
+            reverse('bank_detail', args=[self.bank.pk]), {'difficulty': 'hard'},
+        )
+        self.assertContains(response, author_task.title)
+        self.assertNotContains(response, yandex_task.title)
+
+    def test_bank_detail_filters_by_number_and_orders(self):
+        topic = Topic.objects.create(bank=self.bank, name='Логика', order=1)
+        first = Task.objects.create(
+            title='Первая', author=self.teacher, bank=self.bank, topic=topic,
+            task_number='1_1',
+        )
+        second = Task.objects.create(
+            title='Вторая', author=self.teacher, bank=self.bank, topic=topic,
+            task_number='1_2',
+        )
+        response = self.client.get(
+            reverse('bank_detail', args=[self.bank.pk]), {'number': '1_2'},
+        )
+        self.assertContains(response, second.title)
+        self.assertNotContains(response, first.title)
+
+        response = self.client.get(
+            reverse('bank_detail', args=[self.bank.pk]), {'order': 'old'},
+        )
+        self.assertEqual(
+            [task.pk for task in response.context['tasks']],
+            [first.pk, second.pk],
+        )
+
+    def test_bank_detail_has_bank_selector(self):
+        other = TaskBank.objects.create(name='Другая база', author=self.teacher)
+        response = self.client.get(reverse('bank_detail', args=[self.bank.pk]))
+        self.assertContains(response, reverse('bank_detail', args=[other.pk]))
+        self.assertContains(response, 'Другая база')
 
     def test_bank_detail_query_count_is_constant(self):
         topic = Topic.objects.create(bank=self.bank, name='Логика')
@@ -2331,3 +2391,66 @@ class BlockTextRenderingTests(DjangoTestCase):
         response = self.client.get(task.get_absolute_url())
         self.assertContains(response, 'Строка 1<br>Строка 2')
         self.assertNotContains(response, '&lt;br&gt;')
+
+
+class TaskTrainTests(DjangoTestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(
+            username='teacher', password='pass12345', role=User.Role.TEACHER,
+        )
+        self.other = User.objects.create_user(
+            username='other', password='pass12345', role=User.Role.TEACHER,
+        )
+        self.bank = TaskBank.objects.create(
+            name='Информатика ЕГЭ', author=self.teacher,
+        )
+        self.topic = Topic.objects.create(
+            bank=self.bank, name='Логика', order=1,
+        )
+        self.task = Task.objects.create(
+            title='1_1', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=self.topic, task_number='1_1',
+            answer_mode=Task.AnswerMode.SHORT, correct_answer='42',
+        )
+        self.client.force_login(self.teacher)
+
+    def test_trainer_shows_task_and_checks_answer(self):
+        url = reverse('task_train', args=[self.task.pk])
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Проверить')
+
+        response = self.client.post(url, {'answer_text': '42'})
+        self.assertContains(response, 'Верно')
+
+        response = self.client.post(url, {'answer_text': '7'})
+        self.assertContains(response, 'Неверно')
+        self.assertContains(response, 'Правильный ответ: 42')
+
+    def test_trainer_does_not_create_submissions(self):
+        self.client.post(
+            reverse('task_train', args=[self.task.pk]),
+            {'answer_text': '42'},
+        )
+        self.assertFalse(Submission.objects.exists())
+
+    def test_trainer_checks_gap_task_with_text_block(self):
+        task = Task.objects.create(
+            title='1_2', type=Task.Type.GAP, author=self.teacher,
+            bank=self.bank, topic=self.topic, task_number='1_2',
+        )
+        TaskBlock.objects.create(
+            task=task, kind=TaskBlock.Kind.TEXT, text='2 + 2 = ', order=0,
+        )
+        TaskBlock.objects.create(
+            task=task, kind=TaskBlock.Kind.GAP, answers='4', order=1,
+        )
+        response = self.client.post(
+            reverse('task_train', args=[task.pk]), {'gap_2': '4'},
+        )
+        self.assertContains(response, 'Верно')
+
+    def test_trainer_rejects_foreign_task(self):
+        self.client.force_login(self.other)
+        response = self.client.get(reverse('task_train', args=[self.task.pk]))
+        self.assertEqual(response.status_code, 404)

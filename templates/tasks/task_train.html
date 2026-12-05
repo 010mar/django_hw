@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+{% load task_filters %}
+
+{% block title %}Задание {{ task.task_number|default:task.pk }}{% endblock %}
+
+{% block extra_head %}{% include 'tasks/_katex_head.html' %}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start gap-3 mb-4">
+    <div>
+        <h2 class="mb-1">Задание {{ task.task_number|default:task.pk }}</h2>
+        <div class="text-muted small">
+            {{ task.get_source_display }}
+            {% if task.topic %}· {{ task.topic.name }}{% endif %}
+            · {{ task.type_verbose }}
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        {% if task.bank %}
+            <a href="{% url 'bank_detail' task.bank.pk %}" class="btn btn-outline-secondary btn-sm">К базе задач</a>
+        {% endif %}
+        <a href="{{ task.get_edit_url }}" class="btn btn-outline-primary btn-sm">Редактировать</a>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="text-break js-math mb-3">{{ task.body|render_task_body:task }}</div>
+        {% if task.image %}
+            <img src="{{ task.image_url }}" alt="Условие" class="img-fluid rounded mb-3">
+        {% endif %}
+
+        {% if task.attachments.all %}
+            <div class="mb-3">
+                <div class="text-muted small mb-2">Файлы к задаче</div>
+                {% for attachment in task.attachments.all %}
+                    <a href="{{ attachment.file_url }}" class="btn btn-sm btn-outline-secondary me-1 mb-1" download>
+                        {{ attachment.filename }}
+                    </a>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <form method="post">
+            {% csrf_token %}
+
+            {% if task.type == 'text' %}
+                {% if task.answer_mode == 'choice' %}
+                    <h6 class="mb-3">Выберите вариант ответа</h6>
+                    {% for option in task.answer_options.all %}
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="answer_option"
+                                   value="{{ option.pk }}" id="train-option-{{ option.pk }}" required
+                                   {% if request.POST.answer_option|stringformat:'s' == option.pk|stringformat:'s' %}checked{% endif %}>
+                            <label class="form-check-label" for="train-option-{{ option.pk }}">
+                                <span class="js-math">{{ option.text }}</span>
+                            </label>
+                        </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="mb-3">
+                        <label for="id_train_answer" class="form-label">Ответ</label>
+                        <input type="text" name="answer_text" id="id_train_answer" class="form-control"
+                               value="{{ request.POST.answer_text|default:'' }}" required>
+                    </div>
+                {% endif %}
+            {% elif task.type == 'gap' %}
+                {% for block in task.blocks.all %}
+                    {% if block.kind == 'text' %}
+                        <div class="mb-3 text-break js-math">{{ block.text|render_block_text }}</div>
+                    {% else %}
+                        <div class="mb-3">
+                            <label class="form-label" for="id_train_gap_{{ forloop.counter }}">Пропуск {{ forloop.counter }}</label>
+                            <input type="text" name="gap_{{ forloop.counter }}" id="id_train_gap_{{ forloop.counter }}"
+                                   class="form-control" required>
+                        </div>
+                    {% endif %}
+                {% empty %}
+                    <div class="alert alert-warning">Блоки задания не настроены.</div>
+                {% endfor %}
+            {% else %}
+                <div class="mb-3">
+                    <label for="id_train_code" class="form-label">Решение на Python</label>
+                    <textarea name="code" id="id_train_code" class="form-control font-monospace" rows="14"
+                              spellcheck="false" required>{{ request.POST.code|default:'' }}</textarea>
+                    <div class="form-text">
+                        Время: {{ task.time_limit_ms }} мс, память: {{ task.memory_limit_mb }} МБ.
+                    </div>
+                </div>
+            {% endif %}
+
+            <button type="submit" class="btn btn-primary">Проверить</button>
+        </form>
+
+        {% if result %}
+            <div class="alert mt-4 mb-0 {% if result.correct %}alert-success{% elif result.partial %}alert-warning{% else %}alert-danger{% endif %}">
+                <strong>
+                    {% if result.correct %}Верно{% elif result.partial %}Частично верно{% else %}Неверно{% endif %}
+                </strong>
+                {% for detail in result.details %}
+                    <div class="small mt-1">{{ detail|linebreaksbr }}</div>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}{% include 'tasks/_katex_scripts.html' %}{% endblock %}

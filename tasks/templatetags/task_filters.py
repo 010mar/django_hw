@@ -7,7 +7,7 @@ from django.template.defaultfilters import linebreaksbr
 from django.utils.html import conditional_escape
 from django.utils.safestring import mark_safe
 
-from tasks.models import IMAGE_TOKEN_PATTERN, TaskImage
+from tasks.models import IMAGE_TOKEN_PATTERN
 
 register = template.Library()
 
@@ -47,11 +47,17 @@ def render_task_body(value, task=None):
         extensions=MARKDOWN_EXTENSIONS,
         output_format='html5',
     )
+    images = {}
+    if task is not None:
+        images = {
+            str(image.token): image
+            for image in task.inline_images.all()
+        }
 
     def replace(match):
         if task is None:
             return ''
-        image = TaskImage.objects.filter(token=match.group(1), task=task).first()
+        image = images.get(match.group(1))
         if image is None:
             return ''
         return (
