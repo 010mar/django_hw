@@ -124,12 +124,18 @@ def bank_detail(request, pk):
         .order_by('order', 'name')
     )
 
-    topic_id = _parse_id(request.GET.get('topic_id'))
+    topic_param = request.GET.get('topic_id')
     current_topic = None
-    if topic_id:
-        current_topic = topics.filter(pk=topic_id).first()
-        if current_topic:
+    if topic_param is None:
+        current_topic = topics.filter(order=1).first()
+        if current_topic is not None:
             tasks = tasks.filter(topic=current_topic)
+    else:
+        topic_id = _parse_id(topic_param)
+        if topic_id:
+            current_topic = topics.filter(pk=topic_id).first()
+            if current_topic:
+                tasks = tasks.filter(topic=current_topic)
 
     task_type = request.GET.get('type', '').strip()
     if task_type in Task.Type.values:

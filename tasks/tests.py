@@ -1974,6 +1974,31 @@ class TaskTopicTests(DjangoTestCase):
             [first.pk, second.pk],
         )
 
+    def test_bank_detail_opens_first_topic_by_default(self):
+        first_topic = Topic.objects.create(
+            bank=self.bank, name='Тема 1', order=1,
+        )
+        second_topic = Topic.objects.create(
+            bank=self.bank, name='Тема 2', order=2,
+        )
+        Task.objects.create(
+            title='Первая задача', author=self.teacher, bank=self.bank,
+            topic=first_topic, task_number='1_1',
+        )
+        Task.objects.create(
+            title='Вторая задача', author=self.teacher, bank=self.bank,
+            topic=second_topic, task_number='2_1',
+        )
+        response = self.client.get(reverse('bank_detail', args=[self.bank.pk]))
+        self.assertContains(response, 'Первая задача')
+        self.assertNotContains(response, 'Вторая задача')
+
+        response = self.client.get(
+            reverse('bank_detail', args=[self.bank.pk]), {'topic_id': ''},
+        )
+        self.assertContains(response, 'Первая задача')
+        self.assertContains(response, 'Вторая задача')
+
     def test_bank_detail_has_bank_selector(self):
         other = TaskBank.objects.create(name='Другая база', author=self.teacher)
         response = self.client.get(reverse('bank_detail', args=[self.bank.pk]))
