@@ -31,6 +31,10 @@
             background: transparent;
             font-weight: 400;
         }
+        .js-math tbody tr > th:first-child {
+            background: #f1f3f5;
+            font-weight: 600;
+        }
         .js-math th.vertical-text {
             writing-mode: vertical-rl;
             transform: rotate(180deg);
@@ -44,7 +48,7 @@
         }
         .js-math .graph-container {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             align-items: flex-start;
             gap: 1rem;
         }
@@ -55,13 +59,27 @@
         }
         .js-math .graph-container > p,
         .js-math .graph-container > img {
-            flex: 0 1 auto;
+            flex: 0 1 42%;
+            min-width: 0;
+            max-width: 42%;
             margin: 0;
             order: 2;
         }
         .js-math .graph-container img {
+            width: auto;
             height: auto;
             max-width: 100%;
+            max-height: 70vh;
+        }
+        @media (max-width: 767.98px) {
+            .js-math .graph-container {
+                flex-wrap: wrap;
+            }
+            .js-math .graph-container > p,
+            .js-math .graph-container > img {
+                flex-basis: 100%;
+                max-width: 100%;
+            }
         }
         @media (min-width: 768px) {
             main.container,
