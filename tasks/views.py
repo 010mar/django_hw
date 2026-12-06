@@ -204,7 +204,8 @@ def bank_detail(request, pk):
         current_order = order
     show_related = request.GET.get('related') == '1'
 
-    page_obj = Paginator(tasks, 20).get_page(request.GET.get('page'))
+    page_size = 30 if is_variant_bank else 20
+    page_obj = Paginator(tasks, page_size).get_page(request.GET.get('page'))
     return render(request, 'tasks/bank_detail.html', {
         'bank': bank,
         'all_banks': TaskBank.objects.filter(
