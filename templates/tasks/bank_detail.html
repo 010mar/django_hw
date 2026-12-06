@@ -61,19 +61,49 @@
                 </div>
 
                 <form method="get" action="{% url 'bank_detail' bank.pk %}" id="bank-filters">
-                    <div class="mb-3">
-                        <label class="form-label" for="id_filter_topic">Задание</label>
-                        <select name="topic_id" id="id_filter_topic" class="form-select"
-                                onchange="this.form.submit()">
-                            <option value="">Все задания</option>
-                            {% for topic in topics %}
-                                <option value="{{ topic.pk }}"
-                                        {% if current_topic and current_topic.pk == topic.pk %}selected{% endif %}>
-                                    {{ topic.name }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
+                    {% if is_variant_bank %}
+                        <div class="mb-3">
+                            <label class="form-label" for="id_filter_task">Задание</label>
+                            <select name="task" id="id_filter_task" class="form-select"
+                                    onchange="this.form.submit()">
+                                <option value="">Все задания</option>
+                                {% for number in task_number_options %}
+                                    <option value="{{ number }}"
+                                            {% if current_task == number %}selected{% endif %}>
+                                        Задание {{ number }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" for="id_filter_variant">Вариант</label>
+                            <select name="variant" id="id_filter_variant" class="form-select"
+                                    onchange="this.form.submit()">
+                                <option value="">Все варианты</option>
+                                {% for variant in variant_options %}
+                                    <option value="{{ variant }}"
+                                            {% if current_variant == variant %}selected{% endif %}>
+                                        Вариант {{ variant }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% else %}
+                        <div class="mb-3">
+                            <label class="form-label" for="id_filter_topic">Задание</label>
+                            <select name="topic_id" id="id_filter_topic" class="form-select"
+                                    onchange="this.form.submit()">
+                                <option value="">Все задания</option>
+                                {% for topic in topics %}
+                                    <option value="{{ topic.pk }}"
+                                            {% if current_topic and current_topic.pk == topic.pk %}selected{% endif %}>
+                                        {{ topic.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    {% endif %}
 
                     <div class="mb-3">
                         <label class="form-label" for="id_filter_type">Тип задания</label>
@@ -121,23 +151,25 @@
                         </select>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label" for="id_filter_order">Дата публикации</label>
-                        <select name="order" id="id_filter_order" class="form-select"
-                                onchange="this.form.submit()">
-                            <option value="new" {% if current_order == 'new' %}selected{% endif %}>Сначала новые</option>
-                            <option value="old" {% if current_order == 'old' %}selected{% endif %}>Сначала старые</option>
-                        </select>
-                    </div>
-
-                    <div class="mb-3">
-                        <label class="form-label" for="id_filter_number">Номер задачи</label>
-                        <div class="d-flex gap-2">
-                            <input type="text" name="number" id="id_filter_number" class="form-control"
-                                   value="{{ number_query }}" placeholder="Например, 1_1">
-                            <button type="submit" class="btn btn-outline-secondary">Найти</button>
+                    {% if not is_variant_bank %}
+                        <div class="mb-3">
+                            <label class="form-label" for="id_filter_order">Дата публикации</label>
+                            <select name="order" id="id_filter_order" class="form-select"
+                                    onchange="this.form.submit()">
+                                <option value="new" {% if current_order == 'new' %}selected{% endif %}>Сначала новые</option>
+                                <option value="old" {% if current_order == 'old' %}selected{% endif %}>Сначала старые</option>
+                            </select>
                         </div>
-                    </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" for="id_filter_number">Номер задачи</label>
+                            <div class="d-flex gap-2">
+                                <input type="text" name="number" id="id_filter_number" class="form-control"
+                                       value="{{ number_query }}" placeholder="Например, 1_1">
+                                <button type="submit" class="btn btn-outline-secondary">Найти</button>
+                            </div>
+                        </div>
+                    {% endif %}
 
                     <a href="{% url 'bank_detail' bank.pk %}" class="btn btn-link px-0">Сбросить фильтры</a>
                 </form>
@@ -185,7 +217,11 @@
                     <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
                         <div>
                             <div class="task-number">
-                                Задание {{ task.task_number|default:task.pk }}
+                                {% if is_variant_bank %}
+                                    Вариант {{ task.variant_number }} · Задание {{ task.sequence_number }}
+                                {% else %}
+                                    Задание {{ task.task_number|default:task.pk }}
+                                {% endif %}
                                 <a href="{{ task.get_absolute_url }}" class="task-link"
                                    title="Открыть задачу">↗</a>
                             </div>

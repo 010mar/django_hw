@@ -7,7 +7,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import connection
-from django.db.models import Count, Max, Prefetch, Q
+from django.db.models import Count, IntegerField, Max, Prefetch, Q, Value
+from django.db.models.functions import Cast, StrIndex, Substr
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -55,6 +56,15 @@ def _querystring_without_page(request) -> str:
     params = request.GET.copy()
     params.pop('page', None)
     return params.urlencode()
+
+
+def _order_tasks_by_sequence(queryset):
+    return queryset.annotate(
+        task_seq=Cast(
+            Substr('task_number', StrIndex('task_number', Value('_')) + 1),
+            IntegerField(),
+        ),
+    ).order_by('topic__order', 'task_seq', 'pk')
 
 
 @teacher_required
@@ -124,18 +134,51 @@ def bank_detail(request, pk):
         .order_by('order', 'name')
     )
 
-    topic_param = request.GET.get('topic_id')
+    topic_names = [topic.name for topic in topics]
+    is_variant_bank = bool(topic_names) and all(
+        name.startswith('Вариант ') for name in topic_names
+    )
+
     current_topic = None
-    if topic_param is None:
-        current_topic = topics.filter(order=1).first()
-        if current_topic is not None:
-            tasks = tasks.filter(topic=current_topic)
+    current_task = None
+    current_variant = None
+
+    if is_variant_bank:
+        task_param = request.GET.get('task')
+        if task_param is not None:
+            current_task = _parse_id(task_param)
+            if current_task is not None and not 1 <= current_task <= 27:
+                current_task = None
+
+        variant_param = request.GET.get('variant')
+        if variant_param is not None:
+            current_variant = _parse_id(variant_param)
+            if current_variant is not None and not topics.filter(
+                order=current_variant,
+            ).exists():
+                current_variant = None
+        elif current_task is None:
+            current_variant = (
+                topics.filter(order=1).values_list('order', flat=True).first()
+            )
+
+        if current_variant is not None:
+            current_topic = topics.filter(order=current_variant).first()
+            tasks = tasks.filter(topic__order=current_variant)
+        if current_task is not None:
+            tasks = tasks.filter(task_number__endswith=f'_{current_task}')
     else:
-        topic_id = _parse_id(topic_param)
-        if topic_id:
-            current_topic = topics.filter(pk=topic_id).first()
-            if current_topic:
+        topic_param = request.GET.get('topic_id')
+        if topic_param is None:
+            current_topic = topics.filter(order=1).first()
+            if current_topic is not None:
                 tasks = tasks.filter(topic=current_topic)
+        else:
+            topic_id = _parse_id(topic_param)
+            if topic_id:
+                current_topic = topics.filter(pk=topic_id).first()
+                if current_topic:
+                    tasks = tasks.filter(topic=current_topic)
 
     task_type = request.GET.get('type', '').strip()
     if task_type in Task.Type.values:
@@ -150,10 +193,15 @@ def bank_detail(request, pk):
     if number_query:
         tasks = tasks.filter(task_number__icontains=number_query)
     order = request.GET.get('order', 'new')
-    if order == 'old':
+    if is_variant_bank:
+        tasks = _order_tasks_by_sequence(tasks)
+        current_order = 'sequence'
+    elif order == 'old':
         tasks = tasks.order_by('created_at', 'pk')
+        current_order = order
     else:
         tasks = tasks.order_by('-created_at', '-pk')
+        current_order = order
     show_related = request.GET.get('related') == '1'
 
     page_obj = Paginator(tasks, 20).get_page(request.GET.get('page'))
@@ -171,12 +219,17 @@ def bank_detail(request, pk):
         'current_type': task_type,
         'current_source': source,
         'current_difficulty': difficulty,
-        'current_order': order,
+        'current_order': current_order,
         'number_query': number_query,
         'show_related': show_related,
         'type_choices': Task.Type.choices,
         'source_choices': Task.Source.choices,
         'difficulty_choices': Task.Difficulty.choices,
+        'is_variant_bank': is_variant_bank,
+        'task_number_options': range(1, 28),
+        'variant_options': [topic.order for topic in topics if topic.order],
+        'current_task': current_task,
+        'current_variant': current_variant,
     })
 
 

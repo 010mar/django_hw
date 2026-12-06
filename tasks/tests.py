@@ -1819,6 +1819,91 @@ class TaskBankTests(DjangoTestCase):
         self.assertContains(response, 'В базе')
         self.assertNotContains(response, 'Вне базы')
 
+    def _variant_bank(self):
+        bank = TaskBank.objects.create(name='Кулабухов 2027', author=self.teacher)
+        topic1 = Topic.objects.create(bank=bank, name='Вариант 1', order=1)
+        topic2 = Topic.objects.create(bank=bank, name='Вариант 2', order=2)
+        for number in (1, 2, 10):
+            Task.objects.create(
+                title=f'1_{number}', author=self.teacher, bank=bank,
+                topic=topic1, task_number=f'1_{number}',
+            )
+            Task.objects.create(
+                title=f'2_{number}', author=self.teacher, bank=bank,
+                topic=topic2, task_number=f'2_{number}',
+            )
+        return bank
+
+    def test_variant_bank_defaults_to_first_variant_in_number_order(self):
+        bank = self._variant_bank()
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse('bank_detail', args=[bank.pk]))
+        self.assertTrue(response.context['is_variant_bank'])
+        self.assertEqual(
+            [task.task_number for task in response.context['tasks']],
+            ['1_1', '1_2', '1_10'],
+        )
+        self.assertContains(response, 'id="id_filter_task"')
+        self.assertContains(response, 'id="id_filter_variant"')
+
+    def test_variant_bank_filters_by_task_number_across_variants(self):
+        bank = self._variant_bank()
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('bank_detail', args=[bank.pk]), {'task': 2},
+        )
+        self.assertEqual(
+            [task.task_number for task in response.context['tasks']],
+            ['1_2', '2_2'],
+        )
+
+    def test_variant_bank_filters_by_variant_in_number_order(self):
+        bank = self._variant_bank()
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('bank_detail', args=[bank.pk]), {'variant': 2},
+        )
+        self.assertEqual(
+            [task.task_number for task in response.context['tasks']],
+            ['2_1', '2_2', '2_10'],
+        )
+
+    def test_variant_bank_shows_all_variants(self):
+        bank = self._variant_bank()
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('bank_detail', args=[bank.pk]), {'variant': ''},
+        )
+        self.assertEqual(
+            [task.task_number for task in response.context['tasks']],
+            ['1_1', '1_2', '1_10', '2_1', '2_2', '2_10'],
+        )
+
+    def test_variant_bank_combines_task_and_variant(self):
+        bank = self._variant_bank()
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('bank_detail', args=[bank.pk]),
+            {'task': 10, 'variant': 1},
+        )
+        self.assertEqual(
+            [task.task_number for task in response.context['tasks']],
+            ['1_10'],
+        )
+
+    def test_regular_bank_keeps_topic_filter(self):
+        bank = TaskBank.objects.create(name='Обычная база', author=self.teacher)
+        topic = Topic.objects.create(bank=bank, name='Логика', order=1)
+        Task.objects.create(
+            title='1_1', author=self.teacher, bank=bank,
+            topic=topic, task_number='1_1',
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse('bank_detail', args=[bank.pk]))
+        self.assertFalse(response.context['is_variant_bank'])
+        self.assertContains(response, 'id="id_filter_topic"')
+        self.assertNotContains(response, 'id="id_filter_task"')
+
 
 class TaskTopicTests(DjangoTestCase):
     def setUp(self):

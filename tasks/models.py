@@ -219,6 +219,22 @@ class Task(models.Model):
     def difficulty_verbose(self) -> str:
         return self.get_difficulty_display()
 
+    @property
+    def variant_number(self) -> int | None:
+        prefix = (self.task_number or '').split('_', 1)[0]
+        try:
+            return int(prefix)
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def sequence_number(self) -> int | None:
+        suffix = (self.task_number or '').rsplit('_', 1)[-1]
+        try:
+            return int(suffix)
+        except (TypeError, ValueError):
+            return None
+
     def get_absolute_url(self) -> str:
         if self.bank_id:
             return reverse('bank_task_detail', args=[self.bank_id, self.pk])
