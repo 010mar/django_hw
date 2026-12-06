@@ -688,6 +688,11 @@ class LessonExamTests(DjangoTestCase):
             Submission.objects.filter(task=self.text_task).count(), 1,
         )
 
+    def test_exam_page_includes_task_body_styles(self):
+        response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
+        self.assertContains(response, '.js-math table')
+        self.assertContains(response, 'vertical-text')
+
     def test_student_opens_exam_info_page(self):
         response = self.client.get(
             reverse('lesson_exam', args=[self.lesson.pk]) + '?info=1',
@@ -2403,6 +2408,15 @@ class BlockTextRenderingTests(DjangoTestCase):
         response = self.client.get(task.get_absolute_url())
         self.assertNotContains(response, '<script>alert(1)</script>')
         self.assertContains(response, 'Безопасный текст')
+
+    def test_task_detail_includes_shared_task_body_styles(self):
+        task = Task.objects.create(
+            title='Стили', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=self.topic, body='Текст',
+        )
+        response = self.client.get(task.get_absolute_url())
+        self.assertContains(response, '.js-math table')
+        self.assertContains(response, 'vertical-text')
 
     def test_task_detail_renders_gap_break(self):
         task = Task.objects.create(

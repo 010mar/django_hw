@@ -1,0 +1,101 @@
+.js-math { overflow-x: auto; }
+.js-math table {
+    border-collapse: collapse;
+    margin: .75rem 0;
+}
+.js-math th,
+.js-math td {
+    border: 1px solid #adb5bd;
+    min-width: 2.1rem;
+    height: 2.1rem;
+    padding: .25rem .45rem;
+    text-align: center;
+    vertical-align: middle;
+}
+.js-math thead th {
+    background: #f1f3f5;
+    font-weight: 600;
+}
+.js-math tbody th {
+    background: transparent;
+    font-weight: 400;
+}
+.js-math tbody tr > th:first-child {
+    background: #f1f3f5;
+    font-weight: 600;
+}
+.js-math table.truth-table {
+    width: min(281px, 100%);
+    table-layout: fixed;
+}
+.js-math table.truth-table th:last-child,
+.js-math table.truth-table td:last-child {
+    width: 64px;
+}
+.js-math table.f-table tr > *:last-child {
+    font-weight: 700;
+    text-align: center !important;
+    vertical-align: middle !important;
+}
+.js-math table.f-table tr > *:last-child * {
+    font-weight: 700;
+}
+.js-math th.vertical-text {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    white-space: nowrap;
+    width: 1.4rem;
+    min-width: 1.4rem;
+    padding: .2rem .1rem;
+}
+.js-math td.filled {
+    background: #e9ecef;
+}
+.js-math :not(pre) > code {
+    color: inherit;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
+    font-family: inherit;
+    font-size: inherit;
+    white-space: pre-wrap;
+}
+.js-math pre code {
+    color: inherit;
+    background: transparent;
+}
+.js-math .graph-container {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 1rem;
+}
+.js-math .graph-container > table {
+    flex: 0 1 auto;
+    max-width: 100%;
+    order: 1;
+}
+.js-math .graph-container > p,
+.js-math .graph-container > img {
+    flex: 0 1 42%;
+    min-width: 0;
+    max-width: 42%;
+    margin: 0;
+    order: 2;
+}
+.js-math .graph-container img {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 70vh;
+}
+@media (max-width: 767.98px) {
+    .js-math .graph-container {
+        flex-wrap: wrap;
+    }
+    .js-math .graph-container > p,
+    .js-math .graph-container > img {
+        flex-basis: 100%;
+        max-width: 100%;
+    }
+}
