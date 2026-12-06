@@ -2437,6 +2437,41 @@ class BlockTextRenderingTests(DjangoTestCase):
         self.assertIn('«$*$»', rendered)
         self.assertIn('$19?71*32?$,', rendered)
 
+    def test_turtle_algorithm_code_block_becomes_plain_lines(self):
+        from .templatetags.task_filters import render_task_body
+
+        topic = Topic.objects.create(
+            bank=self.bank, name='Задание 6', order=6,
+        )
+        task = Task.objects.create(
+            title='6_1', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=topic,
+            body='Алгоритм:\n\n```\nПовтори 2 [Вперёд 5 Налево 90]\n'
+                 'Поднять хвост\nОпустить хвост\n```',
+        )
+        rendered = render_task_body(task.body, task)
+        self.assertNotIn('<pre>', rendered)
+        self.assertNotIn('<code>', rendered)
+        self.assertIn('Повтори 2 [Вперёд 5 Налево 90]<br>', rendered)
+
+    def test_turtle_algorithm_lines_are_not_bold(self):
+        from .templatetags.task_filters import render_task_body
+
+        topic = Topic.objects.create(
+            bank=self.bank, name='Задание 6', order=6,
+        )
+        task = Task.objects.create(
+            title='6_2', type=Task.Type.TEXT, author=self.teacher,
+            bank=self.bank, topic=topic,
+            body='Команды:\n\n**Поднять хвост**, означает рисование;\n\n'
+                 '**Повтори 2 [Вперёд 5 Налево 90]**  \n'
+                 '**Поднять хвост**  \n**Опустить хвост**',
+        )
+        rendered = render_task_body(task.body, task)
+        self.assertIn('<strong>Поднять хвост</strong>,', rendered)
+        self.assertNotIn('<strong>Поднять хвост</strong><br>', rendered)
+        self.assertIn('Поднять хвост<br>', rendered)
+
     def test_cyrillic_code_spans_are_plain_text(self):
         from .templatetags.task_filters import render_task_body
 

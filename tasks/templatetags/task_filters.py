@@ -34,6 +34,14 @@ CODE_PATTERN = re.compile(r'<code>(.*?)</code>', re.DOTALL)
 CYRILLIC_TEXT_PATTERN = re.compile(r'[А-Яа-яЁё0-9\s,;:.\-—«»]+')
 SHORT_CODE_PATTERN = re.compile(r'[A-Za-zА-Яа-яЁё0-9!?+\-*/=<>]{1,3}')
 TEXTBF_PATTERN = re.compile(r'\\textbf\{([^{}]*)\}', re.DOTALL)
+STRONG_PATTERN = re.compile(r'<strong>(.*?)</strong>', re.DOTALL)
+PRE_CODE_PATTERN = re.compile(r'<pre><code[^>]*>(.*?)</code></pre>', re.DOTALL)
+TURTLE_COMMAND_PATTERN = re.compile(
+    r'Повтори|Вперёд|Вперед|Назад|Направо|Налево',
+)
+TURTLE_NUMBER_PATTERN = re.compile(
+    r'(?:Вперёд|Вперед|Назад|Направо|Налево)\s+\d',
+)
 ALLOWED_TAGS = {
     'a', 'b', 'blockquote', 'br', 'code', 'del', 'div', 'em', 'h1', 'h2',
     'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'img', 'li', 'ol', 'p', 'pre',
@@ -143,6 +151,50 @@ def _normalize_cyrillic_math_token(token):
     return None
 
 
+def _is_turtle_algorithm(text):
+    return (
+        ('Повтори' in text or TURTLE_NUMBER_PATTERN.search(text))
+        and 'Команда1' not in text
+        and '—' not in text
+        and 'означа' not in text
+    )
+
+
+def _normalize_turtle_algorithms(html):
+    def strong_replace(match):
+        inner = match.group(1)
+        text = re.sub(r'<[^>]+>', '', inner).strip()
+        tail = html[match.end():match.end() + 10].lstrip()
+        is_command_line = (
+            text in ('Поднять хвост', 'Опустить хвост')
+            and not tail.startswith((',', '—', '(', 'означ'))
+        )
+        if _is_turtle_algorithm(text) or is_command_line:
+            return inner
+        return match.group(0)
+
+    html = STRONG_PATTERN.sub(strong_replace, html)
+
+    def pre_replace(match):
+        content = match.group(1)
+        if not TURTLE_COMMAND_PATTERN.search(content):
+            return match.group(0)
+        content = content.replace('\r\n', '\n').replace('\r', '\n')
+        content = content.strip('\n')
+        return '<p>' + content.replace('\n', '<br>') + '</p>'
+
+    html = PRE_CODE_PATTERN.sub(pre_replace, html)
+
+    def code_replace(match):
+        content = match.group(1)
+        if '<' in content or not TURTLE_COMMAND_PATTERN.search(content):
+            return match.group(0)
+        content = content.replace('\r\n', '\n').replace('\r', '\n')
+        return content.replace('\n', '<br>')
+
+    return CODE_PATTERN.sub(code_replace, html)
+
+
 def _protect_math(value):
     tokens = []
 
@@ -177,6 +229,12 @@ def render_task_body(value, task=None):
     html = _normalize_table_cells(html)
     html = _normalize_f_headers(html)
     html = _normalize_cyrillic_code(html)
+    if (
+        task is not None
+        and getattr(task, 'topic', None) is not None
+        and task.topic.order == 6
+    ):
+        html = _normalize_turtle_algorithms(html)
     if (
         task is not None
         and getattr(task, 'topic', None) is not None
