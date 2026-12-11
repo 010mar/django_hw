@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Подтвердите доступ{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+{% include 'mfa/_mfa_styles.html' %}
+{% endblock %}
+
+{% block content %}
+<div class="mfa-page row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h4 mb-2">Подтвердите доступ</h2>
+                <p class="text-muted">
+                    Введите код из приложения-аутентификатора, чтобы продолжить.
+                </p>
+                <form method="post" action="{% url 'mfa_reauthenticate' %}" class="mfa-form">
+                    {% csrf_token %}
+                    {{ redirect_field }}
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+                    {% endif %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ form.code.id_for_label }}">Код из приложения</label>
+                        {{ form.code }}
+                        {% if form.code.errors %}
+                            <div class="invalid-feedback d-block">{{ form.code.errors }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="submit" class="btn btn-primary">Подтвердить</button>
+                        <a href="{% url 'mfa_index' %}" class="btn btn-outline-secondary">Отмена</a>
+                    </div>
+                </form>
+                {% if reauthentication_alternatives %}
+                    <hr>
+                    <p class="text-muted small mb-2">Другие способы подтверждения:</p>
+                    <div class="d-flex gap-2 flex-wrap">
+                        {% for alt in reauthentication_alternatives %}
+                            <a href="{{ alt.url }}" class="btn btn-outline-primary btn-sm">{{ alt.description }}</a>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

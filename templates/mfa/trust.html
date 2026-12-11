@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}Доверять браузеру?{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+{% include 'mfa/_mfa_styles.html' %}
+{% endblock %}
+
+{% block content %}
+<div class="mfa-page row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-body">
+                <h2 class="h4 mb-2">Доверять этому браузеру?</h2>
+                <p class="text-muted">
+                    Если доверить браузер, при следующем входе код подтверждения запрашиваться не будет.
+                </p>
+                <form method="post" action="{% url 'mfa_trust' %}" class="mfa-form">
+                    {% csrf_token %}
+                    {{ form.as_p }}
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button name="action" value="trust" type="submit" class="btn btn-primary">
+                            Доверять {{ trust_until|timeuntil:trust_from }}
+                        </button>
+                        <button name="action" value="skip" type="submit" class="btn btn-outline-secondary">
+                            Не доверять
+                        </button>
+                        <button type="submit" form="logout-from-stage" class="btn btn-outline-secondary">
+                            Отмена
+                        </button>
+                    </div>
+                </form>
+                <form id="logout-from-stage" method="post" action="{% url 'account_logout' %}">
+                    <input type="hidden" name="next" value="{% url 'account_login' %}">
+                    {% csrf_token %}
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

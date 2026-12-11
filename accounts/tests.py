@@ -2,8 +2,10 @@ import io
 import os
 import re
 import tempfile
+import time
 from urllib.parse import urlparse
 
+from allauth.account.internal.flows.login import AUTHENTICATION_METHODS_SESSION_KEY
 from allauth.account.models import EmailAddress
 from django.core import mail
 from django.core.cache import cache
@@ -550,9 +552,41 @@ class TwoFactorTests(TestCase):
         response = self.client.get(reverse('mfa_index'))
         self.assertEqual(response.status_code, 200)
 
+    def test_mfa_page_is_russian_and_styled(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('mfa_index'))
+        self.assertContains(response, 'Безопасность')
+        self.assertContains(response, 'Приложение-аутентификатор')
+        self.assertContains(response, 'Резервные коды')
+
+    def test_mfa_page_shows_recovery_codes_when_present(self):
+        from allauth.mfa.recovery_codes.internal.auth import RecoveryCodes
+
+        RecoveryCodes.activate(self.user)
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('mfa_index'))
+        self.assertContains(response, 'Созданы')
+        self.assertContains(response, 'Посмотреть')
+
     def test_totp_activation_requires_reauth(self):
         self.client.force_login(self.user)
         response = self.client.get(reverse('mfa_activate_totp'))
         self.assertEqual(response.status_code, 302)
         self.assertIn(reverse('account_reauthenticate'), response.url)
+
+    def test_totp_activation_page_renders_after_reauth(self):
+        self.client.force_login(self.user)
+        session = self.client.session
+        session[AUTHENTICATION_METHODS_SESSION_KEY] = [
+            {
+                'method': 'password',
+                'at': time.time(),
+                'username': self.user.username,
+            },
+        ]
+        session.save()
+        response = self.client.get(reverse('mfa_activate_totp'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Подключение приложения-аутентификатора')
+        self.assertContains(response, 'Код из приложения')
 

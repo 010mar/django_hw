@@ -1,0 +1,34 @@
+{% extends "mfa/webauthn/base.html" %}
+{% load static %}
+
+{% block mfa_content %}
+<div class="card">
+    <div class="card-body">
+        <h3 class="h5 mb-3">Добавление ключа доступа</h3>
+        <p class="text-muted">
+            Подключите passkey или аппаратный ключ безопасности. После добавления им можно будет
+            входить без ввода кода из приложения.
+        </p>
+        <form method="post" action="{% url 'mfa_add_webauthn' %}" class="mfa-form">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <div class="d-flex gap-2 flex-wrap">
+                <button id="mfa_webauthn_add" type="button" class="btn btn-primary">Добавить</button>
+                <a href="{% url 'mfa_index' %}" class="btn btn-outline-secondary">Отмена</a>
+            </div>
+        </form>
+        {% include "mfa/webauthn/snippets/scripts.html" %}
+        {{ js_data|json_script:"js_data" }}
+        <script data-allauth-onload="allauth.webauthn.forms.addForm" type="application/json">
+        {
+            "ids": {
+                "add": "mfa_webauthn_add",
+                "passwordless": "{{ form.passwordless.auto_id }}",
+                "credential": "{{ form.credential.auto_id }}",
+                "data": "js_data"
+            }
+        }
+        </script>
+    </div>
+</div>
+{% endblock %}

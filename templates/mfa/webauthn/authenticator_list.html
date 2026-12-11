@@ -1,0 +1,64 @@
+{% extends "mfa/webauthn/base.html" %}
+{% load humanize %}
+
+{% block mfa_content %}
+<div class="card">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap mb-3">
+            <div>
+                <h3 class="h5 mb-1">Ключи доступа</h3>
+                <p class="text-muted mb-0">Passkey или аппаратные ключи безопасности для входа без кода.</p>
+            </div>
+            <a href="{% url 'mfa_add_webauthn' %}" class="btn btn-primary btn-sm">Добавить ключ</a>
+        </div>
+
+        {% if authenticators %}
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Ключ</th>
+                            <th>Использование</th>
+                            <th class="text-end"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for authenticator in authenticators %}
+                            <tr>
+                                <td>
+                                    {{ authenticator }}
+                                    {% if authenticator.wrap.is_passwordless is True %}
+                                        <span class="badge bg-success">Passkey</span>
+                                    {% elif authenticator.wrap.is_passwordless is False %}
+                                        <span class="badge bg-secondary">Ключ безопасности</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">Не указано</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-muted small">
+                                    Добавлен {{ authenticator.created_at|date:"d.m.Y" }}
+                                    {% if authenticator.last_used_at %}
+                                        · использован {{ authenticator.last_used_at|naturaltime }}
+                                    {% else %}
+                                        · ещё не использовался
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <div class="d-flex gap-1 justify-content-end flex-wrap">
+                                        <a href="{% url 'mfa_edit_webauthn' pk=authenticator.pk %}"
+                                           class="btn btn-outline-secondary btn-sm">Изменить</a>
+                                        <a href="{% url 'mfa_remove_webauthn' pk=authenticator.pk %}"
+                                           class="btn btn-outline-danger btn-sm">Удалить</a>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="alert alert-secondary mb-0">Пока не добавлено ни одного ключа.</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

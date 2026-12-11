@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Безопасность{% endblock %}
+
+{% block extra_head %}
+{{ block.super }}
+{% include 'mfa/_mfa_styles.html' %}
+{% endblock %}
+
+{% block content %}
+<div class="mfa-page">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+        <div>
+            <h2 class="mb-1">Безопасность</h2>
+            <p class="text-muted mb-0">Двухфакторная аутентификация, ключи доступа и резервные коды.</p>
+        </div>
+        <a href="{% url 'profile' %}" class="btn btn-outline-secondary btn-sm">← В профиль</a>
+    </div>
+    {% block mfa_content %}{% endblock %}
+</div>
+{% endblock %}
