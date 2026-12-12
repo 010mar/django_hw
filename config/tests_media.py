@@ -193,6 +193,55 @@ class TaskMediaTests(ProtectedMediaTestCase):
         response = self._get(self.task.image_url, self.other_student)
         self.assertEqual(response.status_code, 404)
 
+    def _give_student_assignment(self):
+        assignment = Assignment.objects.create(
+            author=self.teacher, title='Домашка',
+        )
+        assignment.students.add(self.student)
+        assignment.tasks.add(self.task)
+        return assignment
+
+    def test_shared_inline_file_accessible_via_any_task(self):
+        other_task = Task.objects.create(
+            author=self.other_teacher, title='Чужая',
+        )
+        self.inline.task = other_task
+        self.inline.save()
+        TaskImage.objects.create(
+            task=self.task, author=self.teacher, image=self.inline.image.name,
+        )
+        self._give_student_assignment()
+        response = self._get(self.inline.image_url, self.student)
+        self.assertEqual(response.status_code, 200)
+
+    def test_shared_inline_file_hidden_without_access(self):
+        other_task = Task.objects.create(
+            author=self.other_teacher, title='Чужая',
+        )
+        self.inline.task = other_task
+        self.inline.save()
+        TaskImage.objects.create(
+            task=other_task, author=self.other_teacher,
+            image=self.inline.image.name,
+        )
+        response = self._get(self.inline.image_url, self.student)
+        self.assertEqual(response.status_code, 404)
+
+    def test_shared_attachment_accessible_via_any_task(self):
+        other_task = Task.objects.create(
+            author=self.other_teacher, title='Чужая',
+        )
+        self.attachment.task = other_task
+        self.attachment.save()
+        TaskAttachment.objects.create(
+            task=self.task, file=self.attachment.file.name,
+            original_name='doc.txt',
+        )
+        self._give_student_assignment()
+        response = self._get(self.attachment.file_url, self.student)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('doc.txt', response['Content-Disposition'])
+
     def test_staff_can_view_any_media(self):
         self._write('private/report.txt')
         response = self._get('/media/private/report.txt', self.staff)

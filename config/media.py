@@ -82,20 +82,29 @@ def _authorize(user, path):
             raise Http404
         return {}
     if path.startswith('tasks/inline/'):
-        image = TaskImage.objects.filter(image=path).first()
-        if image is None:
+        images = list(
+            TaskImage.objects.filter(image=path).select_related('task')
+        )
+        if not images:
             raise Http404
-        if image.task_id is not None:
-            if not _can_access_task(user, image.task):
-                raise Http404
-        elif image.author_id != user.pk and not user.is_staff:
-            raise Http404
-        return {}
+        for image in images:
+            if image.task_id is not None:
+                if _can_access_task(user, image.task):
+                    return {}
+            elif image.author_id == user.pk or user.is_staff:
+                return {}
+        raise Http404
     if path.startswith('tasks/files/'):
-        attachment = TaskAttachment.objects.filter(file=path).first()
-        if attachment is None or not _can_access_task(user, attachment.task):
-            raise Http404
-        return {'as_attachment': True, 'filename': attachment.filename}
+        attachments = list(
+            TaskAttachment.objects.filter(file=path).select_related('task')
+        )
+        for attachment in attachments:
+            if _can_access_task(user, attachment.task):
+                return {
+                    'as_attachment': True,
+                    'filename': attachment.filename,
+                }
+        raise Http404
     if path.startswith('tasks/'):
         task = Task.objects.filter(image=path).first()
         if task is None or not _can_access_task(user, task):
