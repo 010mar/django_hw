@@ -370,8 +370,11 @@ class TaskImage(models.Model):
 
 @receiver(post_delete, sender=TaskImage)
 def delete_task_image_file(sender, instance, **kwargs):
-    if instance.image:
-        instance.image.delete(save=False)
+    if not instance.image:
+        return
+    if TaskImage.objects.filter(image=instance.image.name).exists():
+        return
+    instance.image.delete(save=False)
 
 
 class TaskAttachment(models.Model):
@@ -416,8 +419,11 @@ class TaskAttachment(models.Model):
 
 @receiver(post_delete, sender=TaskAttachment)
 def delete_task_attachment_file(sender, instance, **kwargs):
-    if instance.file:
-        instance.file.delete(save=False)
+    if not instance.file:
+        return
+    if TaskAttachment.objects.filter(file=instance.file.name).exists():
+        return
+    instance.file.delete(save=False)
 
 
 class AnswerOption(models.Model):

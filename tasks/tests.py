@@ -2303,6 +2303,22 @@ class TaskAttachmentTests(DjangoTestCase):
         self.assertRedirects(response, reverse('task_list'))
         self.assertFalse(os.path.exists(path))
 
+    def test_shared_attachment_file_kept_until_last_reference(self):
+        task = Task.objects.create(title='1_1', author=self.teacher)
+        first = TaskAttachment.objects.create(
+            task=task, file=self._upload('a.txt', b'first'), original_name='a.txt',
+        )
+        second = TaskAttachment.objects.create(
+            task=task, file=self._upload('b.txt', b'second'), original_name='b.txt',
+        )
+        TaskAttachment.objects.filter(pk=second.pk).update(file=first.file.name)
+        second.refresh_from_db()
+        path = first.file.path
+        second.delete()
+        self.assertTrue(os.path.exists(path))
+        first.delete()
+        self.assertFalse(os.path.exists(path))
+
 
 class TaskImageTests(DjangoTestCase):
     @classmethod
@@ -2439,6 +2455,21 @@ class TaskImageTests(DjangoTestCase):
         self.assertIsNone(image.task)
         detail = self.client.get(task.get_absolute_url())
         self.assertNotContains(detail, image.image.url)
+
+    def test_shared_image_file_kept_until_last_reference(self):
+        first = TaskImage.objects.create(
+            author=self.teacher, image=self._image('a.png'),
+        )
+        second = TaskImage.objects.create(
+            author=self.teacher, image=self._image('b.png'),
+        )
+        TaskImage.objects.filter(pk=second.pk).update(image=first.image.name)
+        second.refresh_from_db()
+        path = first.image.path
+        second.delete()
+        self.assertTrue(os.path.exists(path))
+        first.delete()
+        self.assertFalse(os.path.exists(path))
 
 
 class BlockTextRenderingTests(DjangoTestCase):
