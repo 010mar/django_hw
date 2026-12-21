@@ -20,6 +20,7 @@ from tasks.models import (
 from .heatmap import build_heatmap, level_for
 from .services import (
     activity_streaks,
+    module_task_chart,
     solved_counts_by_day,
     task_results_chart,
 )
@@ -650,6 +651,85 @@ class SiteStatsTests(TestCase):
         stats = response.context['module_stats']
         self.assertEqual((stats['total'], stats['correct'], stats['percent']), (2, 1, 50))
         self.assertEqual(stats['type_label'], 'Пробник')
+
+    def test_module_chart_percent_by_task_number(self):
+        self.task1.task_number = '14_1'
+        self.task1.save(update_fields=['task_number'])
+        self.task2.task_number = '15_1'
+        self.task2.save(update_fields=['task_number'])
+        task4 = Task.objects.create(title='T4', author=self.teacher)
+        LessonTask.objects.create(
+            lesson=self.lesson_a, task=task4, order=3,
+        )
+        task4.task_number = '16_1'
+        task4.save(update_fields=['task_number'])
+        self.add_submission(
+            self.anna, self.task1, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(hours=2),
+        )
+        self.add_submission(
+            self.anna, self.task1, Submission.Status.INCORRECT,
+            lesson=self.lesson_a, age=timedelta(hours=1),
+        )
+        self.add_submission(
+            self.boris, self.task2, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(hours=1),
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            f'{reverse("site_stats")}?module={self.module_a.pk}',
+        )
+        chart = response.context['module_stats']['task_chart']
+        self.assertEqual(chart['labels'], [14, 15, 16])
+        self.assertEqual(chart['percent'], [50, 100, 0])
+        self.assertEqual(chart['correct'], [1, 1, 0])
+        self.assertEqual(chart['total'], [2, 1, 0])
+        self.assertContains(response, 'module-task-chart')
+        self.assertContains(response, 'Статистика выполнения заданий')
+        self.assertContains(response, 'module-task-chart-data')
+
+    def test_module_chart_aggregates_tasks_with_same_number(self):
+        self.task1.task_number = '14_1'
+        self.task1.save(update_fields=['task_number'])
+        self.task2.task_number = '14_2'
+        self.task2.save(update_fields=['task_number'])
+        self.add_submission(
+            self.anna, self.task1, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(hours=2),
+        )
+        self.add_submission(
+            self.boris, self.task2, Submission.Status.INCORRECT,
+            lesson=self.lesson_a, age=timedelta(hours=1),
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            f'{reverse("site_stats")}?module={self.module_a.pk}',
+        )
+        chart = response.context['module_stats']['task_chart']
+        self.assertEqual(chart['labels'], [14])
+        self.assertEqual(chart['percent'], [50])
+        self.assertEqual(chart['correct'], [1])
+        self.assertEqual(chart['total'], [2])
+
+    def test_module_chart_falls_back_to_lesson_order_for_variant_tasks(self):
+        module = CourseModule.objects.create(
+            course=self.course_a, title='Вариант 1', order=2,
+        )
+        lesson = Lesson.objects.create(
+            module=module, title='Вариант 1', author=self.teacher,
+        )
+        for number in range(1, 11):
+            task = Task.objects.create(
+                title=f'V{number}', author=self.teacher,
+                task_number=f'1_{number}',
+            )
+            LessonTask.objects.create(
+                lesson=lesson, task=task, order=number,
+            )
+        chart = module_task_chart(module)
+        self.assertEqual(chart['labels'], list(range(1, 11)))
+        self.assertEqual(chart['percent'], [0] * 10)
+        self.assertEqual(chart['total'], [0] * 10)
 
     def test_module_filters_are_preserved_and_invalid_falls_back(self):
         self.fill_activity()

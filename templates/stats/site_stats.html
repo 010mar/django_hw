@@ -217,7 +217,13 @@
                     </div>
                 </div>
             </div>
+            {% if module_stats.total and module_stats.task_chart.labels %}
+                <div class="module-chart-wrap mb-4">
+                    <canvas id="module-task-chart"></canvas>
+                </div>
+            {% endif %}
             {% if module_stats.rows %}
+                <h6 class="mb-2">Результаты по ученикам</h6>
                 <div class="table-responsive">
                     <table class="table table-striped align-middle mb-0">
                         <thead>
@@ -297,5 +303,102 @@
     .site-stat-card { border-color: #d0d7de; border-radius: 6px; }
     .site-stat-value { font-size: 1.75rem; font-weight: 700; line-height: 1.15; }
     .site-module-percent { font-size: 2.5rem; font-weight: 700; line-height: 1.05; color: #2f9e44; }
+    .module-chart-wrap { position: relative; height: 380px; max-width: 100%; }
 </style>
+{% endblock %}
+
+{% block extra_js %}
+{% if module_stats and module_stats.total and module_stats.task_chart.labels %}
+    {{ module_stats.task_chart|json_script:"module-task-chart-data" }}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+    (function () {
+        var canvas = document.getElementById('module-task-chart');
+        var source = document.getElementById('module-task-chart-data');
+        if (!canvas || !source || !window.Chart) {
+            return;
+        }
+        var data = JSON.parse(source.textContent);
+        new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: data.labels,
+                datasets: [{
+                    label: 'Процент верных ответов',
+                    data: data.percent,
+                    borderColor: '#111827',
+                    backgroundColor: '#111827',
+                    borderWidth: 2,
+                    borderDash: [9, 7],
+                    tension: 0,
+                    fill: false,
+                    pointStyle: 'rectRot',
+                    pointRadius: 6,
+                    pointHoverRadius: 8,
+                    pointBackgroundColor: '#111827',
+                    pointBorderColor: '#111827'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    title: {
+                        display: true,
+                        text: 'Статистика выполнения заданий',
+                        color: '#111827',
+                        font: { size: 18, weight: 'bold' },
+                        padding: { bottom: 18 }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            title: function (items) {
+                                return 'Задание ' + items[0].label;
+                            },
+                            label: function (item) {
+                                var index = item.dataIndex;
+                                var total = data.total[index] || 0;
+                                if (!total) {
+                                    return 'нет ответов';
+                                }
+                                return 'Верных ответов: ' + item.parsed.y + '% ('
+                                    + data.correct[index] + ' из ' + total + ')';
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { display: false },
+                        border: { display: true, color: '#9ca3af' },
+                        ticks: { color: '#111827', maxRotation: 0 },
+                        title: {
+                            display: true,
+                            text: 'Номер задания',
+                            color: '#4b5563'
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        max: 100,
+                        grid: {
+                            color: 'rgba(107, 114, 128, 0.3)',
+                            drawTicks: false
+                        },
+                        border: { display: false },
+                        ticks: {
+                            stepSize: 10,
+                            color: '#4b5563',
+                            callback: function (value) {
+                                return value % 20 === 0 ? value + '%' : '';
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    })();
+    </script>
+{% endif %}
 {% endblock %}

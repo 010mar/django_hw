@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from assignments.models import ClassGroup, Submission
 from assignments.views import _visible_assignments
-from tasks.models import Course, CourseModule, Task
+from tasks.models import Course, CourseModule, LessonTask, Task
 
 TOPIC_COUNT = 27
 
@@ -516,6 +516,71 @@ def modules_answer_stats(modules) -> list:
     return result
 
 
+def _task_display_number(task, index: int) -> int:
+    raw = (task.task_number or '').split('_', 1)[0].strip()
+    return int(raw) if raw.isdigit() else index
+
+
+def _module_task_numbers(module) -> dict:
+    entries = list(
+        LessonTask.objects
+        .filter(lesson__module=module)
+        .select_related('task')
+        .order_by('lesson__order', 'lesson_id', 'order', 'id')
+    )
+    numbers = {}
+    by_lesson = {}
+    for entry in entries:
+        by_lesson.setdefault(entry.lesson_id, []).append(entry)
+    for lesson_entries in by_lesson.values():
+        candidates = [
+            _task_display_number(entry.task, index)
+            for index, entry in enumerate(lesson_entries, start=1)
+        ]
+        if len(lesson_entries) >= 10 and len(set(candidates)) == 1:
+            candidates = list(range(1, len(lesson_entries) + 1))
+        for entry, number in zip(lesson_entries, candidates):
+            numbers.setdefault(entry.task_id, number)
+    return numbers
+
+
+def module_task_chart(module) -> dict:
+    task_numbers = _module_task_numbers(module)
+    labels = sorted(set(task_numbers.values()))
+    if not labels:
+        return {'labels': [], 'percent': [], 'correct': [], 'total': []}
+
+    totals = {}
+    corrects = {}
+    rows = (
+        Submission.objects
+        .filter(_module_condition(module))
+        .values('task_id')
+        .annotate(
+            total=Count('pk'),
+            correct=Count(
+                'pk', filter=Q(status__in=Submission.SOLVED_STATUSES),
+            ),
+        )
+    )
+    for row in rows:
+        number = task_numbers.get(row['task_id'])
+        if number is None:
+            continue
+        totals[number] = totals.get(number, 0) + row['total']
+        corrects[number] = corrects.get(number, 0) + row['correct']
+
+    return {
+        'labels': labels,
+        'percent': [
+            _percent(corrects.get(number, 0), totals.get(number, 0))
+            for number in labels
+        ],
+        'correct': [corrects.get(number, 0) for number in labels],
+        'total': [totals.get(number, 0) for number in labels],
+    }
+
+
 def module_answer_stats_detail(module) -> dict:
     rows = (
         Submission.objects
@@ -564,4 +629,5 @@ def module_answer_stats_detail(module) -> dict:
         'total': total,
         'correct': correct,
         'percent': _percent(correct, total),
+        'task_chart': module_task_chart(module),
     }
