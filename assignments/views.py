@@ -792,7 +792,9 @@ def _solve_programming_task(request, assignment, task, lesson=None):
             break
         else:
             final_verdict = Submission.Status.WA
-            details_lines.append(f'Тест {label}: неправильный ответ\n{result.details}')
+            details_lines.append(f'Тест {label}: неправильный ответ')
+            if test.is_public:
+                details_lines.append(result.details)
             break
     return Submission.objects.create(
         assignment=assignment, lesson=lesson, task=task, student=request.user,

@@ -26,7 +26,7 @@ elif [[ -d .venv ]]; then
 fi
 
 echo "==> install requirements"
-python -m pip install --quiet -r requirements.txt
+python -m pip install --quiet --no-cache-dir --upgrade -r requirements.txt
 
 echo "==> django check"
 python manage.py check

@@ -1054,8 +1054,7 @@ def _get_exam_lesson(request, pk):
     if course is None:
         raise Http404
     if (
-        not course.exam_mode
-        and lesson.author_id != request.user.pk
+        lesson.author_id != request.user.pk
         and not _is_course_member(request.user, course)
     ):
         raise Http404

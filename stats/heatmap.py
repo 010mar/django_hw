@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+from django.utils import timezone
+
 LEVELS = (
     (0, 0),
     (2, 1),
@@ -26,7 +28,7 @@ def level_for(count: int) -> int:
 
 
 def build_heatmap(counts: dict[date, int], weeks: int = 53, today=None) -> dict:
-    today = today or date.today()
+    today = today or timezone.localdate()
     last_monday = today - timedelta(days=today.weekday())
     first_monday = last_monday - timedelta(weeks=weeks - 1)
 

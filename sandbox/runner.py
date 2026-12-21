@@ -570,18 +570,37 @@ def docker_available() -> bool:
     return result.returncode == 0
 
 
+class SandboxUnavailableRunner(_BaseRunner):
+    def run(self, code, input_data='', time_limit_ms=1000, memory_limit_mb=128):
+        return CodeResult(
+            're',
+            details=(
+                'Выполнение кода временно недоступно: изолированная среда '
+                'проверки не настроена.'
+            ),
+        )
+
+
 def get_runner():
     mode = getattr(settings, 'SANDBOX_RUNNER', 'auto')
+    allow_subprocess = getattr(settings, 'SANDBOX_ALLOW_SUBPROCESS', False)
     if mode == 'subprocess':
-        return SubprocessRunner()
+        if allow_subprocess:
+            return SubprocessRunner()
+        logger.warning(
+            'SANDBOX_RUNNER=subprocess, но SANDBOX_ALLOW_SUBPROCESS выключен.'
+        )
+        return SandboxUnavailableRunner()
     if mode == 'docker':
         if docker_available():
             return DockerRunner()
         logger.warning(
             'SANDBOX_RUNNER=docker, но Docker недоступен. '
-            'Используется подпроцесс с ограничениями ресурсов.'
+            'Выполнение кода отключено.'
         )
-        return SubprocessRunner()
+        return SandboxUnavailableRunner()
     if docker_available():
         return DockerRunner()
-    return SubprocessRunner()
+    if allow_subprocess:
+        return SubprocessRunner()
+    return SandboxUnavailableRunner()

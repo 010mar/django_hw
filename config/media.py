@@ -74,7 +74,7 @@ def _can_access_submission(user, submission):
 
 
 def _authorize(user, path):
-    if path.startswith('avatars/'):
+    if path.startswith('avatars/') and path.count('/') == 1:
         return {}
     if path.startswith('submissions/'):
         submission = Submission.objects.filter(image=path).first()
@@ -118,8 +118,13 @@ def _authorize(user, path):
 @login_required
 @require_GET
 def serve_media(request, path):
-    normalized = path.replace('\\', '/').lstrip('/')
-    if not normalized:
+    normalized = path.replace('\\', '/')
+    parts = normalized.split('/')
+    if (
+        not normalized
+        or normalized.startswith('/')
+        or any(part in ('', '.', '..') for part in parts)
+    ):
         raise Http404
     response_kwargs = _authorize(request.user, normalized)
 

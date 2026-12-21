@@ -27,6 +27,7 @@ from .models import Assignment, ClassGroup, Submission
 User = get_user_model()
 
 
+@override_settings(SANDBOX_ALLOW_SUBPROCESS=True)
 class AssignmentFlowTests(DjangoTestCase):
     def setUp(self):
         self.teacher = User.objects.create_user(
@@ -167,6 +168,34 @@ class AssignmentFlowTests(DjangoTestCase):
         )
         sub = Submission.objects.get(task=self.prog_task)
         self.assertEqual(sub.status, Submission.Status.WA)
+
+    def test_solve_programming_hidden_test_does_not_leak_expected_output(self):
+        TaskTestCase.objects.create(
+            task=self.prog_task, input_data='10 10\n',
+            expected_output='secret-hidden-answer', is_public=False,
+        )
+        code = (
+            'a, b = map(int, input().split())\n'
+            'print(a + b if a == 2 else 0)\n'
+        )
+        self.client.post(
+            reverse('solve_task', args=[self.assignment.pk, self.prog_task.pk]),
+            {'code': code},
+        )
+        sub = Submission.objects.get(task=self.prog_task)
+        self.assertEqual(sub.status, Submission.Status.WA)
+        self.assertIn('Тест Скрытый: неправильный ответ', sub.details)
+        self.assertNotIn('secret-hidden-answer', sub.details)
+
+    def test_solve_programming_disabled_sandbox_does_not_run_code(self):
+        with override_settings(SANDBOX_ALLOW_SUBPROCESS=False):
+            self.client.post(
+                reverse('solve_task', args=[self.assignment.pk, self.prog_task.pk]),
+                {'code': 'print(5)\n'},
+            )
+        sub = Submission.objects.get(task=self.prog_task)
+        self.assertEqual(sub.status, Submission.Status.RE)
+        self.assertIn('недоступно', sub.details)
 
     def test_solve_programming_without_tests_is_not_accepted(self):
         bare_task = Task.objects.create(

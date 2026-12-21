@@ -251,9 +251,14 @@ def solved_totals(students) -> dict:
     return counts
 
 
-def assignment_progress(student, assignments=None) -> list:
+def assignment_progress(student, assignments=None, course=None) -> list:
     if assignments is None:
         assignments = _visible_assignments(student)
+        if course is not None:
+            assignments = assignments.filter(
+                Q(class_group__course=course)
+                | Q(lesson__module__course=course)
+            )
     assignments = list(assignments.prefetch_related('tasks'))
     solved_rows = (
         Submission.objects
@@ -325,7 +330,7 @@ def student_stats(student, course=None) -> dict:
     streaks = activity_streaks(counts)
     return {
         'solved_total': solved_total(student, course=course),
-        'assignment_progress': assignment_progress(student),
+        'assignment_progress': assignment_progress(student, course=course),
         'heatmap': counts,
         'current_streak': streaks['current'],
         'longest_streak': streaks['longest'],

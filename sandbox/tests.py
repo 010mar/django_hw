@@ -1,6 +1,13 @@
+from unittest import mock
+
 from django.test import SimpleTestCase, override_settings
 
-from sandbox.runner import SubprocessRunner, _normalize, get_runner
+from sandbox.runner import (
+    SandboxUnavailableRunner,
+    SubprocessRunner,
+    _normalize,
+    get_runner,
+)
 
 
 class NormalizeTests(SimpleTestCase):
@@ -81,5 +88,24 @@ class SubprocessRunnerTests(SimpleTestCase):
 
 class GetRunnerTests(SimpleTestCase):
     @override_settings(SANDBOX_RUNNER='subprocess')
-    def test_subprocess_mode(self):
+    def test_subprocess_mode_requires_explicit_opt_in(self):
+        self.assertIsInstance(get_runner(), SandboxUnavailableRunner)
+
+    @override_settings(SANDBOX_RUNNER='subprocess', SANDBOX_ALLOW_SUBPROCESS=True)
+    def test_subprocess_mode_allowed(self):
         self.assertIsInstance(get_runner(), SubprocessRunner)
+
+    @override_settings(SANDBOX_RUNNER='auto', SANDBOX_ALLOW_SUBPROCESS=False)
+    @mock.patch('sandbox.runner.docker_available', return_value=False)
+    def test_auto_without_docker_is_unavailable(self, _docker):
+        self.assertIsInstance(get_runner(), SandboxUnavailableRunner)
+
+    @override_settings(SANDBOX_RUNNER='docker', SANDBOX_ALLOW_SUBPROCESS=True)
+    @mock.patch('sandbox.runner.docker_available', return_value=False)
+    def test_docker_mode_fails_closed(self, _docker):
+        self.assertIsInstance(get_runner(), SandboxUnavailableRunner)
+
+    def test_unavailable_runner_refuses_to_run(self):
+        result = SandboxUnavailableRunner().run('print(1)')
+        self.assertEqual(result.verdict, 're')
+        self.assertIn('недоступно', result.details)

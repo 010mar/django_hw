@@ -648,13 +648,29 @@ class LessonExamTests(DjangoTestCase):
         )
         LessonTask.objects.create(lesson=self.lesson, task=self.text_task, order=1)
         LessonTask.objects.create(lesson=self.lesson, task=self.gap_task, order=2)
+        self.class_group = ClassGroup.objects.create(
+            title='10А', teacher=self.teacher, course=self.course,
+        )
+        self.class_group.students.add(self.student)
         self.client.force_login(self.student)
 
-    def test_exam_requires_exam_mode(self):
+    def test_exam_does_not_require_exam_mode_for_course_member(self):
         self.course.exam_mode = False
         self.course.save(update_fields=['exam_mode'])
         response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
+        self.assertEqual(response.status_code, 200)
+
+    def test_exam_mode_does_not_grant_access_to_outsider(self):
+        outsider = User.objects.create_user(
+            username='outsider', password='pass12345', role=User.Role.STUDENT,
+        )
+        self.client.force_login(outsider)
+        response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
         self.assertEqual(response.status_code, 404)
+        result = self.client.get(
+            reverse('lesson_exam_result', args=[self.lesson.pk]),
+        )
+        self.assertEqual(result.status_code, 404)
 
     def test_exam_requires_login(self):
         self.client.logout()

@@ -254,6 +254,58 @@ class TaskMediaTests(ProtectedMediaTestCase):
         self.assertEqual(response.status_code, 404)
 
 
+class MediaTraversalTests(ProtectedMediaTestCase):
+    def setUp(self):
+        super().setUp()
+        self.task = Task.objects.create(author=self.teacher, title='Задача')
+        self.assignment = Assignment.objects.create(
+            author=self.teacher, title='Домашка',
+        )
+        self.assignment.students.add(self.student)
+        self.submission = Submission.objects.create(
+            assignment=self.assignment, task=self.task, student=self.student,
+            image='submissions/answer.png',
+        )
+        self._write('submissions/answer.png', b'secret-submission')
+        self.attachment = TaskAttachment.objects.create(
+            task=self.task, file='tasks/files/doc.txt', original_name='doc.txt',
+        )
+        self._write('tasks/files/doc.txt', b'secret-attachment')
+
+    def test_traversal_via_avatars_is_blocked(self):
+        for url in (
+            '/media/avatars/../submissions/answer.png',
+            '/media/avatars/%2e%2e/submissions/answer.png',
+            '/media/avatars/../tasks/files/doc.txt',
+            '/media/avatars/%2e%2e/tasks/files/doc.txt',
+            '/media/avatars/sub/../../submissions/answer.png',
+            '/media/avatars//../submissions/answer.png',
+        ):
+            response = self._get(url, self.other_student)
+            self.assertEqual(response.status_code, 404, url)
+
+    def test_traversal_via_other_prefixes_is_blocked(self):
+        for url in (
+            '/media/tasks/inline/../files/doc.txt',
+            '/media/submissions/../submissions/answer.png',
+            '/media/tasks/./files/doc.txt',
+        ):
+            response = self._get(url, self.other_student)
+            self.assertEqual(response.status_code, 404, url)
+
+    def test_avatar_nested_path_is_rejected(self):
+        self._write('avatars/nested/file.png')
+        response = self._get('/media/avatars/nested/file.png', self.student)
+        self.assertEqual(response.status_code, 404)
+
+    def test_owner_still_can_access_direct_url(self):
+        client = self.client_class()
+        client.force_login(self.student)
+        response = client.get(self.submission.image_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'secret-submission')
+
+
 class MediaUrlPropertyTests(ProtectedMediaTestCase):
     def test_properties_return_empty_without_file(self):
         task = Task.objects.create(author=self.teacher, title='Без картинки')

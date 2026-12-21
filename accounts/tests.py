@@ -3,7 +3,7 @@ import os
 import re
 import tempfile
 import time
-from urllib.parse import urlparse
+from urllib.parse import urlencode, urlparse
 
 from allauth.account.internal.flows.login import AUTHENTICATION_METHODS_SESSION_KEY
 from allauth.account.models import EmailAddress
@@ -16,6 +16,58 @@ from django.urls import reverse
 from PIL import Image
 
 from .models import ParentLink, User
+
+
+def set_auth_methods(client, user, records):
+    session = client.session
+    session[AUTHENTICATION_METHODS_SESSION_KEY] = records
+    session['account_authentication_methods_user'] = str(user.pk)
+    session.save()
+
+
+def grant_admin_session(client, user):
+    from allauth.mfa.models import Authenticator
+
+    Authenticator.objects.get_or_create(
+        user=user,
+        type=Authenticator.Type.TOTP,
+        defaults={'data': {}},
+    )
+    client.force_login(user)
+    set_auth_methods(client, user, [
+        {'method': 'mfa', 'at': time.time(), 'type': 'totp'},
+    ])
+
+
+class MessageRenderingTests(TestCase):
+    def test_success_message_is_rendered(self):
+        teacher = User.objects.create_user(
+            username='msg-teacher', password='pass12345',
+            role=User.Role.TEACHER,
+        )
+        self.client.force_login(teacher)
+        response = self.client.post(
+            reverse('bank_create'), {'name': 'База', 'description': ''},
+            follow=True,
+        )
+        self.assertContains(response, 'База задач создана.')
+        self.assertContains(response, 'alert-success')
+
+    def test_error_message_uses_bootstrap_danger_class(self):
+        from assignments.models import ClassGroup
+
+        teacher = User.objects.create_user(
+            username='msg-teacher2', password='pass12345',
+            role=User.Role.TEACHER,
+        )
+        class_group = ClassGroup.objects.create(title='Класс', teacher=teacher)
+        self.client.force_login(teacher)
+        response = self.client.post(
+            reverse('class_add_student', args=[class_group.pk]),
+            {'username': ''}, follow=True,
+        )
+        self.assertContains(response, 'Введите логин ученика.')
+        self.assertContains(response, 'alert-danger')
 
 
 class RootRedirectTests(TestCase):
@@ -275,7 +327,7 @@ class ParentLinkTests(TestCase):
         admin_user = User.objects.create_superuser(
             username='admin', email='admin@example.com', password='pass12345',
         )
-        self.client.force_login(admin_user)
+        grant_admin_session(self.client, admin_user)
         response = self.client.post(
             reverse('admin:accounts_parentlink_add'),
             {'parent': parent.pk, 'child': child.pk},
@@ -295,7 +347,7 @@ class ParentLinkTests(TestCase):
         admin_user = User.objects.create_superuser(
             username='admin2', email='admin2@example.com', password='pass12345',
         )
-        self.client.force_login(admin_user)
+        grant_admin_session(self.client, admin_user)
         response = self.client.post(
             reverse('admin:accounts_parentlink_add'),
             {'parent': not_parent.pk, 'child': child.pk},
@@ -313,7 +365,7 @@ class ParentLinkTests(TestCase):
         admin_user = User.objects.create_superuser(
             username='admin3', email='admin3@example.com', password='pass12345',
         )
-        self.client.force_login(admin_user)
+        grant_admin_session(self.client, admin_user)
         response = self.client.get(
             reverse('admin:accounts_user_change', args=[parent.pk]),
         )
@@ -324,6 +376,89 @@ class ParentLinkTests(TestCase):
         )
         models = [formset.opts.model for formset in response.context['inline_admin_formsets']]
         self.assertNotIn(ParentLink, models)
+
+
+class AdminSecurityTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username='secure-admin', email='secure-admin@example.com',
+            password='pass12345',
+        )
+
+    def _add_authenticator(self):
+        from allauth.mfa.models import Authenticator
+
+        Authenticator.objects.create(
+            user=self.admin, type=Authenticator.Type.TOTP, data={},
+        )
+
+    def _set_session_methods(self, methods):
+        set_auth_methods(self.client, self.admin, methods)
+
+    def test_admin_login_redirects_to_site_login(self):
+        response = self.client.get(reverse('admin:login'))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response.url,
+            f"{reverse('account_login')}?"
+            f"{urlencode({'next': reverse('admin:index')})}",
+        )
+
+    def test_admin_login_get_redirects_anonymous_from_admin_index(self):
+        response = self.client.get(reverse('admin:index'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('admin:login'), response.url)
+
+    def test_admin_login_post_does_not_authenticate(self):
+        response = self.client.post(reverse('admin:login'), {
+            'username': self.admin.username,
+            'password': 'pass12345',
+            'next': reverse('admin:index'),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('account_login'), response.url)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_staff_without_mfa_is_denied(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('admin:index'), follow=True)
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, 'Доступ в панель администрирования ограничен', status_code=403)
+
+    def test_staff_with_mfa_but_without_mfa_session_is_denied(self):
+        self._add_authenticator()
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse('admin:index'), follow=True)
+        self.assertEqual(response.status_code, 403)
+
+    def test_staff_with_mfa_and_recent_session_is_allowed(self):
+        self._add_authenticator()
+        self.client.force_login(self.admin)
+        self._set_session_methods([
+            {'method': 'password', 'at': time.time()},
+            {'method': 'mfa', 'at': time.time(), 'type': 'totp'},
+        ])
+        response = self.client.get(reverse('admin:index'))
+        self.assertEqual(response.status_code, 200)
+
+    @override_settings(ADMIN_MFA_MAX_AGE_SECONDS=60)
+    def test_stale_mfa_session_is_denied(self):
+        self._add_authenticator()
+        self.client.force_login(self.admin)
+        self._set_session_methods([
+            {'method': 'mfa', 'at': time.time() - 120, 'type': 'totp'},
+        ])
+        response = self.client.get(reverse('admin:index'), follow=True)
+        self.assertEqual(response.status_code, 403)
+
+    def test_non_staff_user_is_denied(self):
+        student = User.objects.create_user(
+            username='curious', password='pass12345', role=User.Role.STUDENT,
+        )
+        self.client.force_login(student)
+        response = self.client.get(reverse('admin:index'), follow=True)
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, 'нет доступа', status_code=403)
 
 
 class PasswordResetTests(TestCase):
@@ -576,15 +711,14 @@ class TwoFactorTests(TestCase):
 
     def test_totp_activation_page_renders_after_reauth(self):
         self.client.force_login(self.user)
-        session = self.client.session
-        session[AUTHENTICATION_METHODS_SESSION_KEY] = [
+        set_auth_methods(self.client, self.user, [
             {
                 'method': 'password',
                 'at': time.time(),
                 'username': self.user.username,
+                'reauthenticated': True,
             },
-        ]
-        session.save()
+        ])
         response = self.client.get(reverse('mfa_activate_totp'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Подключение приложения-аутентификатора')

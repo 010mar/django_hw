@@ -240,6 +240,44 @@ class CourseFilterTests(StatsViewsBase):
             0,
         )
 
+    def test_assignment_progress_filtered_by_course(self):
+        class_a = ClassGroup.objects.get(title='9А')
+        class_b = ClassGroup.objects.get(title='9Б')
+        assignment_a = Assignment.objects.create(
+            title='ДЗ курса A', author=self.teacher, class_group=class_a,
+        )
+        assignment_b = Assignment.objects.create(
+            title='ДЗ курса B', author=self.teacher, class_group=class_b,
+        )
+        self.client.force_login(self.student)
+
+        response = self.client.get(
+            f'{reverse("my_stats")}?course={self.course_a.pk}',
+        )
+        titles = [
+            item['assignment'].title
+            for item in response.context['stats']['assignment_progress']
+        ]
+        self.assertEqual(titles, [assignment_a.title])
+
+        response = self.client.get(
+            f'{reverse("my_stats")}?course={self.course_b.pk}',
+        )
+        titles = [
+            item['assignment'].title
+            for item in response.context['stats']['assignment_progress']
+        ]
+        self.assertEqual(titles, [assignment_b.title])
+
+        response = self.client.get(reverse('my_stats'))
+        titles = {
+            item['assignment'].title
+            for item in response.context['stats']['assignment_progress']
+        }
+        self.assertEqual(
+            titles, {self.assignment.title, assignment_a.title, assignment_b.title},
+        )
+
 
 class TaskResultsChartTests(StatsViewsBase):
     def setUp(self):
@@ -839,7 +877,7 @@ class PluralRuTests(TestCase):
 
 class HeatmapTests(TestCase):
     def test_shape(self):
-        today = date.today()
+        today = timezone.localdate()
         result = build_heatmap({})
         self.assertEqual(len(result['columns']), 53)
         self.assertEqual(len(result['rows']), 7)

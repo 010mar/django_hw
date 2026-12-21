@@ -46,7 +46,7 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 INSTALLED_APPS = [
-    'django.contrib.admin',
+    'config.apps.SecureAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -69,6 +69,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'config.middleware.SecurityHeadersMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -121,7 +122,10 @@ USE_I18N = True
 
 USE_TZ = True
 
-MESSAGE_LEVEL = message_constants.WARNING
+MESSAGE_LEVEL = message_constants.INFO
+MESSAGE_TAGS = {
+    message_constants.ERROR: 'danger',
+}
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
@@ -213,9 +217,14 @@ SOCIALACCOUNT_PROVIDERS = {
 }
 
 SANDBOX_RUNNER = os.environ.get('DJANGO_SANDBOX_RUNNER', 'auto')
+SANDBOX_ALLOW_SUBPROCESS = os.environ.get(
+    'DJANGO_SANDBOX_ALLOW_SUBPROCESS', ''
+).lower() in ('1', 'true', 'yes', 'on')
 SANDBOX_DOCKER_IMAGE = os.environ.get(
     'DJANGO_SANDBOX_DOCKER_IMAGE', 'python:3.12-alpine'
 )
+
+ADMIN_MFA_MAX_AGE_SECONDS = 12 * 60 * 60
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SECURE_SSL_REDIRECT = not DEBUG
