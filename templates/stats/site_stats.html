@@ -1,0 +1,301 @@
+{% extends 'base.html' %}
+
+{% block title %}Статистика сайта{% endblock %}
+
+{% block content %}
+<h2 class="mb-4">Статистика сайта</h2>
+
+<div class="row row-cols-2 row-cols-md-3 g-3 mb-4">
+    <div class="col">
+        <div class="card h-100 site-stat-card">
+            <div class="card-body py-3">
+                <div class="text-muted small">Учеников</div>
+                <div class="site-stat-value">{{ summary.students }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 site-stat-card">
+            <div class="card-body py-3">
+                <div class="text-muted small">Курсов</div>
+                <div class="site-stat-value">{{ summary.courses }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 site-stat-card">
+            <div class="card-body py-3">
+                <div class="text-muted small">Пробников и модулей</div>
+                <div class="site-stat-value">{{ summary.modules }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 site-stat-card">
+            <div class="card-body py-3">
+                <div class="text-muted small">Задач в банках</div>
+                <div class="site-stat-value">{{ summary.tasks }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 site-stat-card">
+            <div class="card-body py-3">
+                <div class="text-muted small">Ответов дано</div>
+                <div class="site-stat-value">{{ summary.submissions }}</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card h-100 site-stat-card">
+            <div class="card-body py-3">
+                <div class="text-muted small">Верных ответов</div>
+                <div class="site-stat-value">{{ summary.correct_percent }}%</div>
+                <div class="text-muted small">{{ summary.correct }} из {{ summary.submissions }}</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+            <div>
+                <h5 class="mb-1">Рейтинг учеников</h5>
+                <div class="text-muted small">
+                    По количеству решённых задач за период
+                    {% if is_all_courses %}
+                        · все курсы
+                    {% else %}
+                        · курсы:
+                        {% for course in scope_courses %}{{ course.title }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                    {% endif %}
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Период рейтинга">
+                    {% for item in period_links %}
+                        <a href="{{ item.url }}"
+                           class="btn {% if item.active %}btn-primary{% else %}btn-outline-primary{% endif %}">{{ item.label }}</a>
+                    {% endfor %}
+                </div>
+                <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button"
+                            id="rating-courses-button" data-bs-toggle="dropdown"
+                            data-bs-auto-close="outside" aria-expanded="false">
+                        {{ course_button_label }}
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-3" style="min-width: 260px;">
+                        <form method="get" action="{% url 'site_stats' %}">
+                            <input type="hidden" name="period" value="{{ period }}">
+                            {% if selected_module_id %}
+                                <input type="hidden" name="module" value="{{ selected_module_id }}">
+                            {% endif %}
+                            <div class="small text-muted mb-2">Курсы для рейтинга</div>
+                            {% for course in all_courses %}
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="courses"
+                                           value="{{ course.pk }}" id="rating-course-{{ course.pk }}"
+                                           {% if course.pk in selected_course_ids %}checked{% endif %}>
+                                    <label class="form-check-label" for="rating-course-{{ course.pk }}">
+                                        {{ course.title }}
+                                    </label>
+                                </div>
+                            {% empty %}
+                                <div class="text-muted small">Курсов пока нет.</div>
+                            {% endfor %}
+                            <div class="d-flex gap-2 mt-3">
+                                <button type="submit" class="btn btn-primary btn-sm">Применить</button>
+                                <a href="{{ all_courses_url }}" class="btn btn-outline-secondary btn-sm">Все курсы</a>
+                            </div>
+                            <div class="form-text">Если не отмечено ни одного курса, показываются все.</div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if rating.rows %}
+            <div class="text-muted small mb-2">
+                Учитываются уникальные задачи, по которым за период есть верный ответ.
+            </div>
+            {% if not rating.total_solved %}
+                <div class="alert alert-info py-2">За выбранный период ещё никто не решил ни одной задачи.</div>
+            {% endif %}
+            <div class="table-responsive">
+                <table class="table table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th style="width: 70px;">Место</th>
+                            <th>Ученик</th>
+                            <th class="text-end">Решено задач</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rating.rows %}
+                            <tr>
+                                <td>
+                                    {% if row.place == 1 %}
+                                        <span class="badge bg-warning text-dark">{{ row.place }}</span>
+                                    {% elif row.place == 2 %}
+                                        <span class="badge bg-secondary">{{ row.place }}</span>
+                                    {% elif row.place == 3 %}
+                                        <span class="badge" style="background-color: #cd7f32;">{{ row.place }}</span>
+                                    {% else %}
+                                        <span class="text-muted">{{ row.place }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {{ row.student.get_full_name|default:row.student.username }}
+                                    {% if row.courses %}
+                                        <div class="text-muted small">{{ row.courses|join:", " }}</div>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end fw-semibold">{{ row.solved }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="alert alert-secondary mb-0">
+                В выбранных курсах пока нет учеников.
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+            <div>
+                <h5 class="mb-1">Пробники и модули</h5>
+                <div class="text-muted small">
+                    Процент верных ответов среди всех ответов учеников (за всё время).
+                </div>
+            </div>
+            {% if module_groups %}
+                <form method="get" action="{% url 'site_stats' %}" class="d-flex align-items-center gap-2">
+                    <input type="hidden" name="period" value="{{ period }}">
+                    {% for course_id in selected_course_params %}
+                        <input type="hidden" name="courses" value="{{ course_id }}">
+                    {% endfor %}
+                    <select name="module" class="form-select form-select-sm" style="min-width: 260px;"
+                            onchange="this.form.submit()" aria-label="Пробник или модуль">
+                        <option value="">Все пробники и модули</option>
+                        {% for group in module_groups %}
+                            <optgroup label="{{ group.course.title }}">
+                                {% for module in group.modules %}
+                                    <option value="{{ module.pk }}"{% if module.pk == selected_module_id %} selected{% endif %}>
+                                        {{ module.title }}
+                                    </option>
+                                {% endfor %}
+                            </optgroup>
+                        {% endfor %}
+                    </select>
+                    <noscript><button type="submit" class="btn btn-sm btn-outline-primary">Показать</button></noscript>
+                </form>
+            {% endif %}
+        </div>
+
+        {% if not module_groups %}
+            <div class="alert alert-secondary mb-0">На сайте пока нет пробников и модулей.</div>
+        {% elif module_stats %}
+            <div class="d-flex flex-wrap align-items-center gap-4 mb-3">
+                <div class="text-center">
+                    <div class="site-module-percent">{{ module_stats.percent }}%</div>
+                    <div class="text-muted small">верных ответов</div>
+                </div>
+                <div>
+                    <div class="fw-semibold fs-5">{{ module_stats.module.title }}</div>
+                    <div class="text-muted small">
+                        {{ module_stats.module.course.title }} · {{ module_stats.type_label }}
+                    </div>
+                    <div class="mt-1">
+                        Верных ответов: <strong>{{ module_stats.correct }}</strong> из {{ module_stats.total }}
+                        · учеников: {{ module_stats.students_count }}
+                    </div>
+                </div>
+            </div>
+            {% if module_stats.rows %}
+                <div class="table-responsive">
+                    <table class="table table-striped align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Ученик</th>
+                                <th class="text-center">Ответов</th>
+                                <th class="text-center">Верных</th>
+                                <th style="width: 35%;">Процент верных</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in module_stats.rows %}
+                                <tr>
+                                    <td>{{ row.name }}</td>
+                                    <td class="text-center">{{ row.total }}</td>
+                                    <td class="text-center">{{ row.correct }}</td>
+                                    <td>
+                                        <div class="progress" style="height: 20px;">
+                                            <div class="progress-bar {% if row.percent == 100 %}bg-success{% endif %}"
+                                                 style="width: {{ row.percent }}%;"
+                                                 role="progressbar">{{ row.percent }}%</div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="alert alert-secondary mb-0">
+                    В этом {{ module_stats.type_label|lower }} пока нет ответов учеников.
+                </div>
+            {% endif %}
+        {% else %}
+            <div class="table-responsive">
+                <table class="table table-striped align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Курс</th>
+                            <th>Пробник / модуль</th>
+                            <th class="text-center">Ответов</th>
+                            <th class="text-center">Верных</th>
+                            <th style="width: 30%;">Процент верных</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in module_list %}
+                            <tr>
+                                <td>{{ item.module.course.title }}</td>
+                                <td>
+                                    <a href="{{ item.url }}">{{ item.module.title }}</a>
+                                    <span class="badge text-bg-light border ms-1">{{ item.type_label }}</span>
+                                </td>
+                                <td class="text-center">{{ item.total }}</td>
+                                <td class="text-center">{{ item.correct }}</td>
+                                <td>
+                                    {% if item.total %}
+                                        <div class="progress" style="height: 20px;">
+                                            <div class="progress-bar {% if item.percent == 100 %}bg-success{% endif %}"
+                                                 style="width: {{ item.percent }}%;"
+                                                 role="progressbar">{{ item.percent }}%</div>
+                                        </div>
+                                    {% else %}
+                                        <span class="text-muted small">нет ответов</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<style>
+    .site-stat-card { border-color: #d0d7de; border-radius: 6px; }
+    .site-stat-value { font-size: 1.75rem; font-weight: 700; line-height: 1.15; }
+    .site-module-percent { font-size: 2.5rem; font-weight: 700; line-height: 1.05; color: #2f9e44; }
+</style>
+{% endblock %}

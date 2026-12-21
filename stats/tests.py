@@ -358,6 +358,332 @@ class ClassStatsTests(StatsViewsBase):
         self.assertEqual(response.status_code, 404)
 
 
+class SiteStatsTests(TestCase):
+    def setUp(self):
+        self.teacher = create_user('teacher', 'teacher')
+        self.parent = create_user('parent', 'parent')
+        self.anna = create_user('anna', 'student')
+        self.anna.first_name = 'Анна'
+        self.anna.last_name = 'Альфа'
+        self.anna.save()
+        self.boris = create_user('boris', 'student')
+        self.boris.first_name = 'Борис'
+        self.boris.last_name = 'Бета'
+        self.boris.save()
+        self.vika = create_user('vika', 'student')
+        self.vika.first_name = 'Вика'
+        self.vika.last_name = 'Вега'
+        self.vika.save()
+
+        self.course_a = Course.objects.create(
+            title='Информатика', author=self.teacher,
+        )
+        self.course_b = Course.objects.create(
+            title='Пробники ЕГЭ', author=self.teacher, flat_modules=True,
+        )
+        self.module_a = CourseModule.objects.create(
+            course=self.course_a, title='Модуль 1', order=1,
+        )
+        self.lesson_a = Lesson.objects.create(
+            module=self.module_a, title='Урок 1', author=self.teacher,
+        )
+        self.module_b = CourseModule.objects.create(
+            course=self.course_b, title='Пробник 1', order=1,
+        )
+        self.lesson_b = Lesson.objects.create(
+            module=self.module_b, title='Пробник 1', author=self.teacher,
+        )
+        self.class_a = ClassGroup.objects.create(
+            title='10А', teacher=self.teacher, course=self.course_a,
+        )
+        self.class_a.students.add(self.anna)
+        self.class_b = ClassGroup.objects.create(
+            title='10Б', teacher=self.teacher, course=self.course_b,
+        )
+        self.class_b.students.add(self.boris, self.vika)
+
+        self.task1 = Task.objects.create(title='T1', author=self.teacher)
+        self.task2 = Task.objects.create(title='T2', author=self.teacher)
+        self.task3 = Task.objects.create(title='T3', author=self.teacher)
+        LessonTask.objects.create(lesson=self.lesson_a, task=self.task1, order=1)
+        LessonTask.objects.create(lesson=self.lesson_a, task=self.task2, order=2)
+        LessonTask.objects.create(lesson=self.lesson_b, task=self.task3, order=1)
+
+    def add_submission(
+        self, student, task, status, lesson=None, assignment=None, age=None,
+    ):
+        submission = Submission.objects.create(
+            student=student, task=task, status=status,
+            lesson=lesson, assignment=assignment,
+        )
+        if age is not None:
+            Submission.objects.filter(pk=submission.pk).update(
+                created_at=timezone.now() - age,
+            )
+        return submission
+
+    def fill_activity(self):
+        self.add_submission(
+            self.anna, self.task1, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(hours=2),
+        )
+        self.add_submission(
+            self.anna, self.task1, Submission.Status.INCORRECT,
+            lesson=self.lesson_a, age=timedelta(hours=1),
+        )
+        self.add_submission(
+            self.anna, self.task2, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(days=3),
+        )
+        self.add_submission(
+            self.boris, self.task3, Submission.Status.OK,
+            lesson=self.lesson_b, age=timedelta(days=10),
+        )
+
+    def test_anonymous_redirected_to_login(self):
+        response = self.client.get(reverse('site_stats'))
+        self.assertRedirects(
+            response,
+            f'{reverse("account_login")}?next={reverse("site_stats")}',
+        )
+
+    def test_student_and_parent_redirected_home(self):
+        for user in (self.anna, self.parent):
+            self.client.force_login(user)
+            response = self.client.get(reverse('site_stats'))
+            self.assertRedirects(response, reverse('home'))
+
+    def test_teacher_home_has_statistics_button(self):
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse('home'))
+        self.assertContains(response, reverse('site_stats'))
+        self.assertContains(response, 'К статистике')
+        self.client.force_login(self.anna)
+        response = self.client.get(reverse('home'))
+        self.assertNotContains(response, reverse('site_stats'))
+
+    def test_summary_counts(self):
+        self.fill_activity()
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse('site_stats'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Статистика сайта')
+        summary = response.context['summary']
+        self.assertEqual(summary['students'], 3)
+        self.assertEqual(summary['courses'], 2)
+        self.assertEqual(summary['modules'], 2)
+        self.assertEqual(summary['tasks'], 3)
+        self.assertEqual(summary['submissions'], 4)
+        self.assertEqual(summary['correct'], 3)
+        self.assertEqual(summary['correct_percent'], 75)
+        self.assertContains(response, '75%')
+
+    def test_rating_all_courses_periods_and_places(self):
+        self.fill_activity()
+        self.client.force_login(self.teacher)
+
+        response = self.client.get(reverse('site_stats'))
+        rating = response.context['rating']
+        self.assertEqual(response.context['period'], 'week')
+        self.assertTrue(response.context['is_all_courses'])
+        rows = rating['rows']
+        self.assertEqual(
+            [(row['student'].pk, row['solved']) for row in rows],
+            [(self.anna.pk, 2), (self.boris.pk, 0), (self.vika.pk, 0)],
+        )
+        self.assertEqual([row['place'] for row in rows], [1, 2, 2])
+        self.assertEqual(rows[0]['courses'], ['Информатика'])
+        self.assertContains(response, 'Анна Альфа')
+        self.assertContains(response, 'Борис Бета')
+
+        response = self.client.get(f'{reverse("site_stats")}?period=day')
+        rows = response.context['rating']['rows']
+        self.assertEqual(
+            [(row['student'].pk, row['solved']) for row in rows],
+            [(self.anna.pk, 1), (self.boris.pk, 0), (self.vika.pk, 0)],
+        )
+
+        response = self.client.get(f'{reverse("site_stats")}?period=two_weeks')
+        rows = response.context['rating']['rows']
+        self.assertEqual(
+            [(row['student'].pk, row['solved'], row['place']) for row in rows],
+            [(self.anna.pk, 2, 1), (self.boris.pk, 1, 2), (self.vika.pk, 0, 3)],
+        )
+
+        response = self.client.get(f'{reverse("site_stats")}?period=month')
+        rows = response.context['rating']['rows']
+        self.assertEqual(rows[1]['solved'], 1)
+
+        response = self.client.get(f'{reverse("site_stats")}?period=unknown')
+        self.assertEqual(response.context['period'], 'week')
+        self.assertEqual(response.context['rating']['rows'][0]['solved'], 2)
+
+    def test_rating_course_filter(self):
+        self.fill_activity()
+        self.client.force_login(self.teacher)
+
+        response = self.client.get(
+            f'{reverse("site_stats")}?courses={self.course_b.pk}',
+        )
+        self.assertFalse(response.context['is_all_courses'])
+        self.assertEqual(
+            response.context['selected_course_ids'], {self.course_b.pk},
+        )
+        self.assertEqual(response.context['course_button_label'], 'Пробники ЕГЭ')
+        self.assertEqual(
+            [row['student'].pk for row in response.context['rating']['rows']],
+            [self.boris.pk, self.vika.pk],
+        )
+        self.assertEqual(
+            response.context['rating']['rows'][0]['solved'], 0,
+        )
+
+        response = self.client.get(
+            f'{reverse("site_stats")}?courses={self.course_a.pk}'
+            f'&courses={self.course_b.pk}',
+        )
+        self.assertTrue(response.context['is_all_courses'])
+        self.assertEqual(response.context['rating']['students_count'], 3)
+
+        response = self.client.get(f'{reverse("site_stats")}?courses=999999')
+        self.assertTrue(response.context['is_all_courses'])
+
+    def test_course_filter_limits_submissions(self):
+        self.add_submission(
+            self.anna, self.task1, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(hours=1),
+        )
+        assignment = Assignment.objects.create(
+            title='Личное ДЗ', author=self.teacher,
+        )
+        assignment.students.add(self.anna)
+        self.add_submission(
+            self.anna, self.task2, Submission.Status.OK,
+            assignment=assignment, age=timedelta(hours=1),
+        )
+        self.client.force_login(self.teacher)
+
+        response = self.client.get(reverse('site_stats'))
+        self.assertEqual(response.context['rating']['rows'][0]['solved'], 2)
+        response = self.client.get(
+            f'{reverse("site_stats")}?courses={self.course_a.pk}',
+        )
+        self.assertEqual(response.context['rating']['rows'][0]['solved'], 1)
+
+    def test_rating_includes_students_by_submissions_and_ignores_others(self):
+        outsider = create_user('outsider', 'student')
+        self.add_submission(
+            outsider, self.task1, Submission.Status.OK,
+            lesson=self.lesson_a, age=timedelta(hours=1),
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse('site_stats'))
+        ids = [row['student'].pk for row in response.context['rating']['rows']]
+        self.assertEqual(ids[0], outsider.pk)
+        response = self.client.get(
+            f'{reverse("site_stats")}?courses={self.course_b.pk}',
+        )
+        ids = [row['student'].pk for row in response.context['rating']['rows']]
+        self.assertNotIn(outsider.pk, ids)
+
+    def test_module_list_percentages(self):
+        self.fill_activity()
+        assignment = Assignment.objects.create(
+            title='ДЗ по уроку', author=self.teacher,
+            lesson=self.lesson_a, class_group=self.class_a,
+        )
+        self.add_submission(
+            self.boris, self.task1, Submission.Status.OK,
+            assignment=assignment, age=timedelta(hours=1),
+        )
+        self.add_submission(
+            self.boris, self.task3, Submission.Status.INCORRECT,
+            lesson=self.lesson_b, age=timedelta(hours=1),
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(reverse('site_stats'))
+        modules = response.context['module_list']
+        self.assertEqual([item['module'].pk for item in modules], [self.module_a.pk, self.module_b.pk])
+        self.assertEqual(
+            (modules[0]['type_label'], modules[0]['total'], modules[0]['correct'], modules[0]['percent']),
+            ('Модуль', 4, 3, 75),
+        )
+        self.assertEqual(
+            (modules[1]['type_label'], modules[1]['total'], modules[1]['correct'], modules[1]['percent']),
+            ('Пробник', 2, 1, 50),
+        )
+        self.assertContains(response, '75%')
+        summary = response.context['summary']
+        self.assertEqual((summary['submissions'], summary['correct']), (6, 4))
+
+    def test_module_detail_per_students(self):
+        self.fill_activity()
+        assignment = Assignment.objects.create(
+            title='ДЗ по уроку', author=self.teacher, lesson=self.lesson_a,
+        )
+        self.add_submission(
+            self.boris, self.task1, Submission.Status.OK,
+            assignment=assignment, age=timedelta(hours=1),
+        )
+        self.add_submission(
+            self.boris, self.task3, Submission.Status.INCORRECT,
+            lesson=self.lesson_b, age=timedelta(hours=1),
+        )
+        self.client.force_login(self.teacher)
+
+        response = self.client.get(
+            f'{reverse("site_stats")}?module={self.module_a.pk}',
+        )
+        stats = response.context['module_stats']
+        self.assertEqual((stats['total'], stats['correct'], stats['percent']), (4, 3, 75))
+        self.assertEqual(stats['students_count'], 2)
+        self.assertEqual(
+            [(row['name'], row['total'], row['correct'], row['percent']) for row in stats['rows']],
+            [('Борис Бета', 1, 1, 100), ('Анна Альфа', 3, 2, 67)],
+        )
+        self.assertContains(response, '75%')
+        self.assertContains(response, 'Борис Бета')
+
+        response = self.client.get(
+            f'{reverse("site_stats")}?module={self.module_b.pk}',
+        )
+        stats = response.context['module_stats']
+        self.assertEqual((stats['total'], stats['correct'], stats['percent']), (2, 1, 50))
+        self.assertEqual(stats['type_label'], 'Пробник')
+
+    def test_module_filters_are_preserved_and_invalid_falls_back(self):
+        self.fill_activity()
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            f'{reverse("site_stats")}?module={self.module_a.pk}'
+            f'&period=day&courses={self.course_b.pk}',
+        )
+        self.assertEqual(response.context['selected_module_id'], self.module_a.pk)
+        self.assertEqual(response.context['period'], 'day')
+        self.assertFalse(response.context['is_all_courses'])
+        self.assertEqual(
+            [row['student'].pk for row in response.context['rating']['rows']],
+            [self.boris.pk, self.vika.pk],
+        )
+        self.assertContains(response, f'name="courses" value="{self.course_b.pk}"')
+
+        response = self.client.get(f'{reverse("site_stats")}?module=999999')
+        self.assertIsNone(response.context['module_stats'])
+        self.assertIsNone(response.context['selected_module_id'])
+
+
+class SiteStatsEmptyTests(TestCase):
+    def test_page_without_courses(self):
+        teacher = create_user('teacher', 'teacher')
+        self.client.force_login(teacher)
+        response = self.client.get(reverse('site_stats'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['rating']['rows'], [])
+        self.assertEqual(response.context['module_list'], [])
+        self.assertContains(response, 'В выбранных курсах пока нет учеников.')
+        self.assertContains(response, 'На сайте пока нет пробников и модулей.')
+
+
 class StreakTests(TestCase):
     def setUp(self):
         self.today = timezone.localdate()

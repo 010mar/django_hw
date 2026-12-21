@@ -5,7 +5,7 @@
 {% block content %}
 {% if user.is_teacher %}
     <div class="row g-3">
-        <div class="col-md-4">
+        <div class="col-md-6 col-xl-3">
             <div class="card h-100">
                 <div class="card-body">
                     <h5>Базы задач</h5>
@@ -14,7 +14,7 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-6 col-xl-3">
             <div class="card h-100">
                 <div class="card-body">
                     <h5>Курсы</h5>
@@ -23,12 +23,21 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-4">
+        <div class="col-md-6 col-xl-3">
             <div class="card h-100">
                 <div class="card-body">
                     <h5>Классы</h5>
                     <p class="text-muted">Ведите классы, добавляйте учеников и назначайте задания.</p>
                     <a href="{% url 'class_list' %}" class="btn btn-outline-primary">К классам</a>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 col-xl-3">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5>Статистика</h5>
+                    <p class="text-muted">Смотрите статистику сайта, рейтинг учеников и результаты пробников.</p>
+                    <a href="{% url 'site_stats' %}" class="btn btn-outline-primary">К статистике</a>
                 </div>
             </div>
         </div>

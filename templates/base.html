@@ -36,6 +36,7 @@
                         <li class="nav-item"><a class="nav-link" href="{% url 'bank_list' %}">Базы задач</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'course_list' %}">Курсы</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'class_list' %}">Классы</a></li>
+                        <li class="nav-item"><a class="nav-link" href="{% url 'site_stats' %}">Статистика</a></li>
                     {% elif user.is_student %}
                         <li class="nav-item"><a class="nav-link" href="{% url 'my_assignments' %}">Мои задания</a></li>
                         <li class="nav-item"><a class="nav-link" href="{% url 'my_stats' %}">Моя статистика</a></li>
