@@ -796,6 +796,35 @@ class LessonExamTests(DjangoTestCase):
         self.assertEqual(submission.status, Submission.Status.CORRECT)
         self.assertEqual(submission.score, Decimal('2.00'))
 
+    def test_initial_text_answer_shows_attached_save_button(self):
+        response = self.client.get(
+            reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1',
+        )
+        self.assertContains(response, 'id="exam-answer-control"')
+        self.assertNotContains(response, 'exam-answer-control is-saved')
+        self.assertContains(response, 'id="exam-answer-reset"')
+        self.assertContains(response, 'exam-saved-status')
+        self.assertContains(response, 'Сохранить ответ')
+
+    def test_saved_text_answer_shows_inline_saved_state_without_banner(self):
+        url = reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1'
+        self.client.post(url, {'task_id': self.text_task.pk, 'answer_text': '42'})
+        response = self.client.get(f'{url}&saved=1')
+        self.assertContains(response, 'exam-answer-control is-saved')
+        self.assertContains(response, 'exam-answer-reset')
+        self.assertContains(response, 'exam-saved-status')
+        self.assertContains(response, 'Ответ сохранён')
+        self.assertNotContains(response, 'class="exam-saved"')
+        self.assertContains(response, 'value="42"')
+
+    def test_saved_gap_answer_shows_inline_saved_state_without_banner(self):
+        url = reverse('lesson_exam', args=[self.lesson.pk]) + '?task=2'
+        self.client.post(url, {'task_id': self.gap_task.pk, 'gap_1': '4'})
+        response = self.client.get(f'{url}&saved=1')
+        self.assertContains(response, 'exam-gap-save-wrap is-saved')
+        self.assertContains(response, 'exam-saved-status')
+        self.assertNotContains(response, 'class="exam-saved"')
+
     def test_exam_saves_gap_answer(self):
         self.client.post(
             reverse('lesson_exam', args=[self.lesson.pk]) + '?task=2',

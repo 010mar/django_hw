@@ -362,31 +362,115 @@
             gap: 12px;
             margin-left: auto;
         }
+        .exam-answer-control {
+            display: flex;
+            align-items: center;
+            margin-left: auto;
+            min-width: 0;
+        }
         .exam-footer-answer {
-            width: 420px;
-            max-width: 60vw;
-            font-size: 18px;
+            width: 470px;
+            max-width: 58vw;
+            height: 48px;
+            padding: 6px 12px;
+            border: 1px solid #555;
+            border-radius: 0;
+            background: #fff;
+            color: #111;
+            font-size: 20px;
+            line-height: 1.2;
+            box-sizing: border-box;
+        }
+        .exam-footer-answer:focus {
+            border-color: #1e325a;
+            box-shadow: none;
+            outline: none;
         }
         .exam-save {
-            min-width: 150px;
-            padding: 9px 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 160px;
+            padding: 10px 18px;
             border: 0;
-            border-radius: 4px;
+            border-radius: 0;
             background: #00c3a2;
-            color: #004a46;
-            font-size: 15px;
+            color: #063e3a;
+            font-size: 16px;
+            line-height: 1.2;
+            white-space: nowrap;
+            cursor: pointer;
         }
         .exam-save:hover {
             background: #00b195;
         }
-        .exam-saved {
-            display: inline-block;
-            margin-bottom: 14px;
-            padding: 6px 12px;
-            border-radius: 6px;
-            background: #e6f7f2;
-            color: #007a6c;
-            font-size: 14px;
+        .exam-save:disabled {
+            cursor: default;
+            opacity: .65;
+        }
+        .exam-answer-control .exam-save {
+            height: 54px;
+            min-width: 178px;
+            margin: -3px 0 -3px -1px;
+            padding: 0 18px;
+            font-size: 17px;
+        }
+        .exam-answer-reset {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            width: 46px;
+            height: 48px;
+            margin-left: -1px;
+            padding: 0;
+            border: 1px solid #555;
+            border-radius: 0;
+            background: #fff;
+            color: #d81d2a;
+            font-size: 26px;
+            font-weight: 700;
+            line-height: 1;
+            box-sizing: border-box;
+            cursor: pointer;
+        }
+        .exam-answer-reset:hover {
+            background: #fff5f5;
+            color: #b3141f;
+        }
+        .exam-saved-status {
+            display: none;
+            align-items: center;
+            height: 44px;
+            margin-left: 2px;
+            padding: 0 22px;
+            background: #e9eef8;
+            color: #3a4a63;
+            font-size: 17px;
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        .exam-answer-control.is-saved .exam-save,
+        .exam-gap-save-wrap.is-saved .exam-save {
+            display: none;
+        }
+        .exam-answer-control.is-saved .exam-answer-reset {
+            display: inline-flex;
+        }
+        .exam-answer-control.is-saved .exam-saved-status,
+        .exam-gap-save-wrap.is-saved .exam-saved-status {
+            display: flex;
+        }
+        .exam-gap-save-wrap {
+            flex: 1;
+            display: flex;
+            min-width: 0;
+        }
+        .exam-gap-save-wrap .exam-saved-status {
+            flex: 1;
+            justify-content: center;
+            margin-left: 0;
+            padding: 0 8px;
+            font-size: 13px;
         }
         .exam-preview-banner {
             margin-bottom: 16px;
@@ -475,7 +559,6 @@
             height: 44px;
             padding: 0;
             font-size: 14px;
-            border-radius: 4px;
         }
         .exam-gap-table {
             width: 334px;
@@ -577,6 +660,22 @@
                 border: 2px solid #1e325a;
             }
             .exam-main-gap .exam-content-scroll { padding-right: 48px; }
+            .exam-answer-control { width: 100%; }
+            .exam-footer-answer {
+                width: auto;
+                max-width: none;
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+            .exam-answer-control .exam-save {
+                min-width: 130px;
+                padding: 0 10px;
+                font-size: 14px;
+            }
+            .exam-saved-status {
+                padding: 0 12px;
+                font-size: 14px;
+            }
         }
     </style>
 </head>
@@ -675,9 +774,6 @@
                             <div class="exam-preview-banner">
                                 Просмотр как ученик. Ответы в этом режиме не сохраняются.
                             </div>
-                        {% endif %}
-                        {% if saved and not training %}
-                            <div class="exam-saved">Ответ сохранён</div>
                         {% endif %}
                         <h1 class="exam-task-title">
                             Задание {{ task_index }}{% if current_task.task_number %} (№{{ current_task.task_number }}){% endif %}.
@@ -804,23 +900,33 @@
                             </div>
                         {% endif %}
                         {% if current_task.type != 'gap' %}
-                            <div class="exam-footer-answer-controls">
-                                {% if current_task.type == 'text' and current_task.answer_mode != 'choice' %}
-                                    <input type="text" name="answer_text" class="form-control exam-footer-answer"
-                                           maxlength="500" placeholder="Ответ"
-                                           value="{{ latest.answer_text|default:'' }}"
-                                           {% if preview %}disabled{% endif %} required>
-                                {% endif %}
-                                {% if not preview %}
-                                    <button type="submit" class="exam-save">
-                                        {% if current_task.type == 'programming' %}Проверить{% else %}Сохранить ответ{% endif %}
+                            {% if current_task.type == 'text' %}
+                                <div class="exam-answer-control{% if saved and latest and not preview %} is-saved{% endif %}"
+                                     id="exam-answer-control">
+                                    {% if current_task.answer_mode != 'choice' %}
+                                        <input type="text" name="answer_text" id="exam-answer-input"
+                                               class="form-control exam-footer-answer"
+                                               maxlength="500" placeholder="Ответ"
+                                               value="{{ latest.answer_text|default:'' }}"
+                                               {% if preview %}disabled{% endif %}
+                                               {% if saved and latest and not preview %}readonly{% endif %} required>
+                                    {% endif %}
+                                    {% if not preview %}
+                                        <button type="submit" class="exam-save">Сохранить ответ</button>
+                                        <button type="button" class="exam-answer-reset" id="exam-answer-reset"
+                                                aria-label="Изменить ответ" title="Изменить ответ">&times;</button>
+                                        <div class="exam-saved-status" role="status">Ответ сохранён</div>
+                                    {% else %}
+                                        <button type="submit" class="exam-save" disabled>Сохранить ответ</button>
+                                    {% endif %}
+                                </div>
+                            {% else %}
+                                <div class="exam-footer-answer-controls">
+                                    <button type="submit" class="exam-save" {% if preview %}disabled{% endif %}>
+                                        Проверить
                                     </button>
-                                {% else %}
-                                    <button type="submit" class="exam-save" disabled>
-                                        {% if current_task.type == 'programming' %}Проверить{% else %}Сохранить ответ{% endif %}
-                                    </button>
-                                {% endif %}
-                            </div>
+                                </div>
+                            {% endif %}
                         {% endif %}
                     </div>
                 {% endif %}{% endif %}
@@ -871,9 +977,13 @@
                     <div class="exam-answer-panel-footer">
                         <button type="button" class="exam-clear" id="exam-gap-clear"
                                 {% if preview %}disabled{% endif %}>Очистить</button>
-                        <button type="submit" class="exam-save" {% if preview %}disabled{% endif %}>
-                            Сохранить ответ
-                        </button>
+                        <div class="exam-gap-save-wrap{% if saved and latest and not preview %} is-saved{% endif %}"
+                             id="exam-gap-save-wrap">
+                            <button type="submit" class="exam-save" {% if preview %}disabled{% endif %}>
+                                Сохранить ответ
+                            </button>
+                            <div class="exam-saved-status" role="status">Ответ сохранён</div>
+                        </div>
                     </div>
                 </aside>
             {% endif %}
@@ -953,6 +1063,23 @@
                 input.value = '';
                 input.classList.remove('is-valid', 'is-invalid');
             });
+            var gapSaveWrap = document.getElementById('exam-gap-save-wrap');
+            if (gapSaveWrap) {
+                gapSaveWrap.classList.remove('is-saved');
+            }
+        });
+    }
+    var answerControl = document.getElementById('exam-answer-control');
+    var answerReset = document.getElementById('exam-answer-reset');
+    if (answerControl && answerReset) {
+        answerReset.addEventListener('click', function () {
+            var input = document.getElementById('exam-answer-input');
+            answerControl.classList.remove('is-saved');
+            if (input) {
+                input.readOnly = false;
+                input.value = '';
+                input.focus();
+            }
         });
     }
     document.querySelectorAll('.exam-gap-table input').forEach(function (input) {
