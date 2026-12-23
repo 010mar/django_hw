@@ -454,6 +454,51 @@ class AssignmentCreateViewTests(DjangoTestCase):
         self.assertFalse(Assignment.objects.filter(title='Без класса').exists())
 
 
+class SubmissionEnteredAnswerTests(DjangoTestCase):
+    def setUp(self):
+        self.teacher = User.objects.create_user(
+            username='ea_teacher', password='pass12345',
+            role=User.Role.TEACHER,
+        )
+        self.student = User.objects.create_user(
+            username='ea_student', password='pass12345',
+            role=User.Role.STUDENT,
+        )
+        self.task = Task.objects.create(
+            title='Задача', author=self.teacher,
+        )
+
+    def make_submission(self, **kwargs):
+        return Submission.objects.create(
+            task=self.task, student=self.student, **kwargs,
+        )
+
+    def test_short_answer(self):
+        submission = self.make_submission(answer_text=' 42 ')
+        self.assertEqual(submission.entered_answer, ' 42 ')
+
+    def test_gap_answers_are_sorted_and_empties_skipped(self):
+        submission = self.make_submission(
+            gap_answers={'2': '9', '1': '4', '3': '', '10': '1'},
+        )
+        self.assertEqual(submission.entered_answer, '4, 9, 1')
+
+    def test_choice_answer(self):
+        option = AnswerOption.objects.create(
+            task=self.task, text='Вариант А', is_correct=True,
+        )
+        submission = self.make_submission(answer_option=option)
+        self.assertEqual(submission.entered_answer, 'Вариант А')
+
+    def test_code_answer(self):
+        submission = self.make_submission(code='print(1)')
+        self.assertEqual(submission.entered_answer, 'print(1)')
+
+    def test_empty_answer(self):
+        submission = self.make_submission()
+        self.assertEqual(submission.entered_answer, '')
+
+
 class AnonymousAccessTests(DjangoTestCase):
     def test_my_assignments_requires_login(self):
         response = self.client.get(reverse('my_assignments'))
@@ -832,36 +877,86 @@ class ClassCourseTests(DjangoTestCase):
             ['other_student'],
         )
 
-    def test_gradebook_cells_open_submissions_modal(self):
+    def test_gradebook_cells_link_to_task_submissions_page(self):
         class_group, lesson, task = self._task_submissions_setup()
         submission = Submission.objects.create(
             lesson=lesson, task=task, student=self.student,
-            status=Submission.Status.CORRECT, score=1,
+            status=Submission.Status.CORRECT, score=1, answer_text='42',
         )
         self.client.force_login(self.teacher)
         response = self.client.get(
             reverse('class_gradebook', args=[class_group.pk]),
         )
-        url = reverse('class_gradebook_submissions', args=[
-            class_group.pk, self.student.pk, task.pk,
+        url = reverse('class_task_submissions', args=[
+            class_group.pk, lesson.pk, task.pk,
         ])
-        self.assertContains(response, url)
-        self.assertContains(response, 'data-fallback-url')
+        self.assertContains(response, f'{url}?q=id:{self.student.pk}')
+        self.assertContains(response, 'grade-cell-link')
 
-        response = self.client.get(url)
+        response = self.client.get(f'{url}?q=id:{self.student.pk}')
         self.assertContains(response, f'#{submission.pk}')
         self.assertContains(response, 'Решения задач урока')
         self.assertContains(response, 'Шаг 1')
+        self.assertContains(response, 'Введённый ответ')
+        self.assertContains(response, '42')
 
-    def test_gradebook_modal_lists_all_student_attempts(self):
+    def test_task_submissions_shows_entered_answer_column(self):
+        class_group, lesson, task = self._task_submissions_setup()
+        Submission.objects.create(
+            lesson=lesson, task=task, student=self.student,
+            status=Submission.Status.INCORRECT, score=0,
+            answer_text='пкуп',
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('class_task_submissions', args=[
+                class_group.pk, lesson.pk, task.pk,
+            ]),
+        )
+        self.assertContains(response, 'Введённый ответ')
+        self.assertContains(response, 'submission-answer')
+        self.assertContains(response, 'пкуп')
+
+    def test_task_submissions_id_filter_matches_only_selected_student(self):
+        class_group, lesson, task = self._task_submissions_setup()
+        other = User.objects.create_user(
+            username='other_student', password='pass12345',
+            role=User.Role.STUDENT,
+            email=f'{self.student.pk}9@example.com',
+        )
+        class_group.students.add(other)
+        first = Submission.objects.create(
+            lesson=lesson, task=task, student=self.student,
+            status=Submission.Status.CORRECT, score=1,
+            answer_text='first-answer',
+        )
+        second = Submission.objects.create(
+            lesson=lesson, task=task, student=other,
+            status=Submission.Status.INCORRECT, score=0,
+            answer_text='second-answer',
+        )
+        self.client.force_login(self.teacher)
+        url = reverse('class_task_submissions', args=[
+            class_group.pk, lesson.pk, task.pk,
+        ])
+        response = self.client.get(f'{url}?q=id:{self.student.pk}')
+        self.assertContains(response, f'#{first.pk}</span>')
+        self.assertNotContains(response, f'#{second.pk}</span>')
+        self.assertContains(response, 'first-answer')
+        self.assertNotContains(response, 'second-answer')
+        self.assertContains(response, f'value="id:{self.student.pk}"')
+
+    def test_gradebook_modal_lists_all_student_attempts_with_answers(self):
         class_group, lesson, task = self._task_submissions_setup()
         first = Submission.objects.create(
             lesson=lesson, task=task, student=self.student,
             status=Submission.Status.INCORRECT, score=0,
+            answer_text='wrong-answer',
         )
         second = Submission.objects.create(
             lesson=lesson, task=task, student=self.student,
             status=Submission.Status.CORRECT, score=1,
+            answer_text='right-answer',
         )
         self.client.force_login(self.teacher)
         response = self.client.get(
@@ -871,6 +966,9 @@ class ClassCourseTests(DjangoTestCase):
         )
         self.assertContains(response, f'#{first.pk}')
         self.assertContains(response, f'#{second.pk}')
+        self.assertContains(response, 'Введённый ответ')
+        self.assertContains(response, 'wrong-answer')
+        self.assertContains(response, 'right-answer')
 
     def test_gradebook_modal_hidden_from_other_teacher(self):
         class_group, _lesson, task = self._task_submissions_setup()

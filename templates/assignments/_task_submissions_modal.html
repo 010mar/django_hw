@@ -15,6 +15,7 @@
                 <th>Решения</th>
                 <th>Дата отправки</th>
                 <th>Оценка</th>
+                <th>Введённый ответ</th>
             </tr>
             </thead>
             <tbody>
@@ -32,10 +33,11 @@
                     </td>
                     <td>{{ submission.created_at|date:"d.m.Y H:i" }}</td>
                     <td>{{ submission.score|floatformat:"-2" }}</td>
+                    <td class="submission-answer">{{ submission.entered_answer|default:"—" }}</td>
                 </tr>
             {% empty %}
                 <tr>
-                    <td colspan="4" class="text-center text-muted py-4">Решений пока нет.</td>
+                    <td colspan="5" class="text-center text-muted py-4">Решений пока нет.</td>
                 </tr>
             {% endfor %}
             </tbody>

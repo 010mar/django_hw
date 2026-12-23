@@ -56,6 +56,24 @@ def _decorate_submitters(submissions):
     return submissions
 
 
+def _student_search_filter(query, prefix=''):
+    query = query.strip()
+    lookup = query.lstrip('#').strip()
+    if lookup.lower().startswith('id:'):
+        raw_id = lookup[3:].strip()
+        if raw_id.isdigit():
+            return Q(**{f'{prefix}pk': int(raw_id)})
+    filters = (
+        Q(**{f'{prefix}first_name__icontains': query})
+        | Q(**{f'{prefix}last_name__icontains': query})
+        | Q(**{f'{prefix}username__icontains': query})
+        | Q(**{f'{prefix}email__icontains': query})
+    )
+    if lookup.isdigit():
+        filters |= Q(**{f'{prefix}pk': int(lookup)})
+    return filters
+
+
 def _find_course_lesson_task(course, task_id):
     for module in _class_course_modules(course):
         for lesson in module.lessons.all():
@@ -196,21 +214,14 @@ def class_task_submissions(request, pk, lesson_id, task_id):
         Submission.objects
         .filter(task=task, student__in=class_group.students.all())
         .filter(Q(lesson=lesson) | Q(assignment__class_group=class_group))
-        .select_related('student')
+        .select_related('student', 'answer_option')
         .order_by('-created_at')
     )
     query = request.GET.get('q', '').strip()
     if query:
-        lookup = query.lstrip('#')
-        filters = (
-            Q(student__first_name__icontains=query)
-            | Q(student__last_name__icontains=query)
-            | Q(student__username__icontains=query)
-            | Q(student__email__icontains=query)
+        submissions = submissions.filter(
+            _student_search_filter(query, prefix='student__'),
         )
-        if lookup.isdigit():
-            filters |= Q(pk=int(lookup))
-        submissions = submissions.filter(filters)
     submissions = list(submissions)
     _decorate_submitters(submissions)
     return render(request, 'assignments/class_task_submissions.html', {
@@ -247,16 +258,7 @@ def class_gradebook(request, pk):
     student_qs = class_group.students.all()
     query = request.GET.get('q', '').strip()
     if query:
-        lookup = query.lstrip('#')
-        filters = (
-            Q(first_name__icontains=query)
-            | Q(last_name__icontains=query)
-            | Q(username__icontains=query)
-            | Q(email__icontains=query)
-        )
-        if lookup.isdigit():
-            filters |= Q(pk=int(lookup))
-        student_qs = student_qs.filter(filters)
+        student_qs = student_qs.filter(_student_search_filter(query))
     students = list(
         student_qs.order_by('last_name', 'first_name', 'username')
     )
@@ -353,7 +355,7 @@ def class_gradebook_submissions(request, pk, student_id, task_id):
             Q(lesson__module__course=class_group.course)
             | Q(assignment__class_group=class_group)
         )
-        .select_related('student')
+        .select_related('student', 'answer_option')
         .order_by('-created_at')
     )
     _decorate_submitters(submissions)

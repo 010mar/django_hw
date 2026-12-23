@@ -265,6 +265,27 @@ class Submission(models.Model):
         return self.status in self.SOLVED_STATUSES
 
     @property
+    def entered_answer(self) -> str:
+        if self.answer_option_id:
+            return self.answer_option.text
+        if self.answer_text:
+            return self.answer_text
+        if self.gap_answers:
+            def sort_key(item):
+                key = str(item[0])
+                return (0, int(key)) if key.isdigit() else (1, key)
+
+            values = [
+                str(value).strip()
+                for _, value in sorted(self.gap_answers.items(), key=sort_key)
+                if value is not None and str(value).strip()
+            ]
+            return ', '.join(values)
+        if self.code:
+            return self.code
+        return ''
+
+    @property
     def attempt_number(self):
         precomputed = self.__dict__.get('attempt_no')
         if precomputed is not None:
