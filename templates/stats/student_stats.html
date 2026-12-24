@@ -245,8 +245,18 @@
             plugins: {
                 legend: { display: false },
                 tooltip: {
-                    titleColor: '#374151',
-                    bodyColor: '#4b5563',
+                    backgroundColor: 'rgba(17, 24, 39, 0.92)',
+                    titleColor: '#ffffff',
+                    bodyColor: '#f3f4f6',
+                    footerColor: '#f3f4f6',
+                    borderColor: 'rgba(255, 255, 255, 0.25)',
+                    borderWidth: 1,
+                    padding: 10,
+                    cornerRadius: 6,
+                    titleFont: { size: 13, weight: 'bold' },
+                    bodyFont: { size: 13 },
+                    titleMarginBottom: 6,
+                    bodySpacing: 4,
                     callbacks: {
                         title: function (items) {
                             return 'Тема ' + items[0].label;
