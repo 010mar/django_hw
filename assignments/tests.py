@@ -932,6 +932,20 @@ class ClassCourseTests(DjangoTestCase):
         self.assertContains(response, '.grade-cell.failed')
         self.assertContains(response, 'grade-cell-link')
 
+        # В списке решений и модалке частичный ответ тоже отмечается жёлтой точкой.
+        task_page = self.client.get(
+            reverse('class_task_submissions', args=[
+                class_group.pk, lesson.pk, partial_task.pk,
+            ]),
+        )
+        self.assertContains(task_page, 'status-dot partial')
+        modal = self.client.get(
+            reverse('class_gradebook_submissions', args=[
+                class_group.pk, self.student.pk, partial_task.pk,
+            ]),
+        )
+        self.assertContains(modal, 'status-dot partial')
+
     def test_gradebook_cells_link_to_task_submissions_page(self):
         class_group, lesson, task = self._task_submissions_setup()
         submission = Submission.objects.create(

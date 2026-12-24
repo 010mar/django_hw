@@ -28,7 +28,7 @@
                         </div>
                     </td>
                     <td>
-                        <span class="status-dot {% if submission.is_solved %}solved{% elif submission.status == 'pending' %}pending{% else %}failed{% endif %}"></span>
+                        <span class="status-dot {% if submission.is_solved %}solved{% elif submission.score > 0 %}partial{% elif submission.status == 'pending' %}pending{% else %}failed{% endif %}"></span>
                         <span class="submission-id">#{{ submission.pk }}</span>
                     </td>
                     <td>{{ submission.created_at|date:"d.m.Y H:i" }}</td>

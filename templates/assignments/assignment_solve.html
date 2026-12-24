@@ -36,6 +36,8 @@
                         <span class="badge bg-success">решено</span>
                     {% elif sub.status == 'pending' %}
                         <span class="badge bg-warning text-dark">на проверке</span>
+                    {% elif sub.score > 0 %}
+                        <span class="badge bg-warning text-dark">частично</span>
                     {% else %}
                         <span class="badge bg-danger">не решено</span>
                     {% endif %}

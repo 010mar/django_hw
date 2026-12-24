@@ -52,6 +52,8 @@
                                         <span class="badge bg-success">✓</span>
                                     {% elif status.status == 'pending' %}
                                         <span class="badge bg-warning text-dark">?</span>
+                                    {% elif status.score > 0 %}
+                                        <span class="badge bg-warning text-dark">½</span>
                                     {% else %}
                                         <span class="badge bg-danger">✗</span>
                                     {% endif %}
