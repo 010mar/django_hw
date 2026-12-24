@@ -889,6 +889,49 @@ class ClassCourseTests(DjangoTestCase):
             ['other_student'],
         )
 
+    def test_gradebook_marks_partial_and_failed_cells(self):
+        class_group, lesson, partial_task = self._task_submissions_setup()
+        partial_task.points = 2
+        partial_task.save(update_fields=['points'])
+        failed_task = Task.objects.create(
+            title='Провальная', author=self.teacher, points=1,
+        )
+        LessonTask.objects.create(lesson=lesson, task=failed_task, order=2)
+        Submission.objects.create(
+            lesson=lesson, task=partial_task, student=self.student,
+            status=Submission.Status.INCORRECT, score=0,
+        )
+        Submission.objects.create(
+            lesson=lesson, task=partial_task, student=self.student,
+            status=Submission.Status.INCORRECT, score=1,
+        )
+        Submission.objects.create(
+            lesson=lesson, task=failed_task, student=self.student,
+            status=Submission.Status.INCORRECT, score=0,
+        )
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('class_gradebook', args=[class_group.pk]),
+        )
+        rows = {
+            row['student'].username: row
+            for row in response.context['student_rows']
+        }
+        cells = rows[self.student.username]['lessons'][0]
+        self.assertEqual(
+            [cell['state'] for cell in cells], ['partial', 'failed'],
+        )
+        self.assertEqual(
+            [cell['score'] for cell in cells],
+            [Decimal('1.00'), Decimal('0.00')],
+        )
+        self.assertEqual(rows[self.student.username]['total'], Decimal('1.00'))
+        self.assertContains(response, 'grade-cell partial')
+        self.assertContains(response, 'grade-cell failed')
+        self.assertContains(response, '.grade-cell.partial')
+        self.assertContains(response, '.grade-cell.failed')
+        self.assertContains(response, 'grade-cell-link')
+
     def test_gradebook_cells_link_to_task_submissions_page(self):
         class_group, lesson, task = self._task_submissions_setup()
         submission = Submission.objects.create(

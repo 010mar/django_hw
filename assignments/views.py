@@ -295,14 +295,18 @@ def class_gradebook(request, pk):
                     state = 'none'
                 elif info['solved']:
                     state = 'solved'
+                elif info['score'] > 0:
+                    state = 'partial'
                 else:
                     state = 'failed'
+                score = info['score'] if info is not None else Decimal('0')
                 if info is not None:
-                    total += info['score']
+                    total += score
                 cells.append({
                     'lesson': block['lesson'],
                     'task': task,
                     'state': state,
+                    'score': score,
                 })
             lesson_cells.append(cells)
         student_rows.append({
