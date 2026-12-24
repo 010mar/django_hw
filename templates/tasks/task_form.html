@@ -592,6 +592,40 @@
                 down.disabled = index === rows.length - 1;
             }
         });
+        syncGapAutoFlags();
+    }
+
+    var showCellResultsInput = document.getElementById('id_show_cell_results');
+    var scoreByCellsInput = document.getElementById('id_score_by_cells');
+    var pointsInput = document.getElementById('id_points');
+
+    function syncGapAutoFlags() {
+        if (!blockRows || !type || type.value !== 'gap') {
+            return;
+        }
+        var gapCount = blockRowElements().filter(function (row) {
+            var kind = row.querySelector('input[name$="-kind"]');
+            return kind && kind.value === 'gap';
+        }).length;
+        if (gapCount > 1 && showCellResultsInput) {
+            showCellResultsInput.checked = true;
+        }
+        var points = parseInt(pointsInput ? pointsInput.value : '', 10);
+        if (
+            gapCount > 1
+            && points === gapCount
+            && scoreByCellsInput
+        ) {
+            scoreByCellsInput.checked = true;
+        }
+    }
+
+    if (type) {
+        type.addEventListener('change', syncGapAutoFlags);
+    }
+    if (pointsInput) {
+        pointsInput.addEventListener('input', syncGapAutoFlags);
+        pointsInput.addEventListener('change', syncGapAutoFlags);
     }
 
     function moveBlock(row, direction) {

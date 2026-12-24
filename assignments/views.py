@@ -818,9 +818,13 @@ def _solve_gap_task(request, assignment, task, lesson=None):
             correct_count += 1
         if task.show_cell_results:
             details.append(f'Пропуск {index}: {"верно" if is_correct else "неверно"}')
-    all_correct = bool(gap_blocks) and correct_count == len(gap_blocks)
-    if task.score_by_cells and gap_blocks:
-        score = _round_score(Decimal(task.points) * correct_count / len(gap_blocks))
+    gap_count = len(gap_blocks)
+    all_correct = bool(gap_blocks) and correct_count == gap_count
+    per_cell_scoring = task.score_by_cells or (
+        gap_count > 1 and task.points == gap_count
+    )
+    if per_cell_scoring and gap_blocks:
+        score = _round_score(Decimal(task.points) * correct_count / gap_count)
     else:
         score = _full_score(task) if all_correct else 0
     return Submission.objects.create(

@@ -339,6 +339,23 @@ def _save_blocks(task, block_formset):
     TaskBlock.objects.bulk_create(rows)
 
 
+def _apply_gap_auto_flags(task):
+    if task.type != Task.Type.GAP:
+        return
+    gap_count = task.blocks.filter(kind=TaskBlock.Kind.GAP).count()
+    if gap_count <= 1:
+        return
+    update_fields = []
+    if not task.show_cell_results:
+        task.show_cell_results = True
+        update_fields.append('show_cell_results')
+    if task.points == gap_count and not task.score_by_cells:
+        task.score_by_cells = True
+        update_fields.append('score_by_cells')
+    if update_fields:
+        task.save(update_fields=update_fields)
+
+
 def _attachment_errors(files):
     errors = []
     for upload in files:
@@ -516,6 +533,7 @@ def task_create(request):
                     _save_blocks(task, block_formset)
                 else:
                     task.blocks.all().delete()
+                _apply_gap_auto_flags(task)
                 _save_attachments(task, attachments)
                 if lesson is not None:
                     next_order = (
@@ -766,6 +784,7 @@ def task_edit(request, pk, bank_pk=None):
                     _save_blocks(saved_task, block_formset)
                 else:
                     saved_task.blocks.all().delete()
+                _apply_gap_auto_flags(saved_task)
                 remove_ids = request.POST.getlist('remove_attachments')
                 if remove_ids:
                     saved_task.attachments.filter(pk__in=remove_ids).delete()

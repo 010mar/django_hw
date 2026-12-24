@@ -299,6 +299,18 @@ class AssignmentFlowTests(DjangoTestCase):
         self.assertEqual(sub.status, Submission.Status.INCORRECT)
         self.assertEqual(sub.score, Decimal('2.00'))
 
+    def test_gap_two_answers_one_correct_gives_one_point(self):
+        self.gap_task.points = 2
+        self.gap_task.score_by_cells = False
+        self.gap_task.save(update_fields=['points', 'score_by_cells'])
+        self.client.post(
+            reverse('solve_task', args=[self.assignment.pk, self.gap_task.pk]),
+            {'gap_1': '4', 'gap_2': '8'},
+        )
+        sub = Submission.objects.get(task=self.gap_task)
+        self.assertEqual(sub.status, Submission.Status.INCORRECT)
+        self.assertEqual(sub.score, Decimal('1.00'))
+
     def test_solve_page_renders_gap_inputs(self):
         response = self.client.get(
             reverse('solve_task', args=[self.assignment.pk, self.gap_task.pk]),

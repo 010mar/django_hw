@@ -1419,6 +1419,92 @@ class TaskCrudViewTests(DjangoTestCase):
         self.assertTrue(task.show_cell_results)
         self.assertTrue(task.score_by_cells)
 
+    def _gap_create_data(self, gap_count, points=None):
+        data = {
+            'type': 'gap',
+            'difficulty': 'easy',
+            'source': 'author',
+            'body': 'Заполните пропуски.',
+        }
+        if points is not None:
+            data['points'] = str(points)
+        data.update(self._base_data())
+        data.update(self._formset_data('options', []))
+        data.update(self._formset_data('cases', []))
+        blocks = []
+        for index in range(gap_count):
+            blocks.append({
+                'kind': 'text',
+                'text': f'Условие {index + 1}: ',
+                'order': str(len(blocks)),
+            })
+            blocks.append({
+                'kind': 'gap',
+                'answers': str(index + 1),
+                'order': str(len(blocks)),
+            })
+        data.update(self._formset_data('blocks', blocks))
+        return data
+
+    def test_gap_task_with_multiple_gaps_auto_enables_flags(self):
+        response = self.client.post(
+            reverse('task_create'), self._gap_create_data(2, points=2),
+        )
+        task = Task.objects.latest('pk')
+        self.assertRedirects(response, task.get_absolute_url())
+        self.assertEqual(task.points, 2)
+        self.assertTrue(task.show_cell_results)
+        self.assertTrue(task.score_by_cells)
+
+    def test_gap_task_with_multiple_gaps_one_point_only_auto_shows_cells(self):
+        response = self.client.post(
+            reverse('task_create'), self._gap_create_data(2, points=1),
+        )
+        task = Task.objects.latest('pk')
+        self.assertRedirects(response, task.get_absolute_url())
+        self.assertTrue(task.show_cell_results)
+        self.assertFalse(task.score_by_cells)
+
+    def test_gap_task_with_one_gap_does_not_auto_enable_flags(self):
+        response = self.client.post(
+            reverse('task_create'), self._gap_create_data(1),
+        )
+        task = Task.objects.latest('pk')
+        self.assertRedirects(response, task.get_absolute_url())
+        self.assertFalse(task.show_cell_results)
+        self.assertFalse(task.score_by_cells)
+
+    def test_editing_gap_task_auto_enables_flags(self):
+        task = Task.objects.create(
+            title='Пропуски', type=Task.Type.GAP, author=self.teacher,
+            bank=self.bank, topic=self.topic, task_number='1_1', points=2,
+        )
+        TaskBlock.objects.create(
+            task=task, kind=TaskBlock.Kind.GAP, answers='1', order=0,
+        )
+        data = {
+            'bank': str(self.bank.pk),
+            'topic': str(self.topic.pk),
+            'type': 'gap',
+            'difficulty': 'easy',
+            'source': 'author',
+            'body': 'Заполните пропуски.',
+            'points': '2',
+        }
+        data.update(self._formset_data('options', []))
+        data.update(self._formset_data('cases', []))
+        data.update(self._formset_data('blocks', [
+            {'id': '', 'kind': 'gap', 'answers': '1', 'order': '0'},
+            {'id': '', 'kind': 'gap', 'answers': '2', 'order': '1'},
+        ]))
+        response = self.client.post(
+            reverse('task_edit', args=[task.pk]), data,
+        )
+        task.refresh_from_db()
+        self.assertRedirects(response, task.get_absolute_url())
+        self.assertTrue(task.show_cell_results)
+        self.assertTrue(task.score_by_cells)
+
     def test_gap_blocks_respect_order_field(self):
         data = {
             'type': 'gap',
