@@ -404,23 +404,48 @@ def class_remove_student(request, pk, user_id):
     return redirect('class_detail', pk=class_group.pk)
 
 
-@login_required
+def _class_join_redirect(class_group):
+    if class_group.course_id:
+        return redirect('course_learn', pk=class_group.course_id)
+    return redirect('my_assignments')
+
+
 def class_join(request, token):
+    from django.contrib.auth.views import redirect_to_login
+
+    from .invites import (
+        PENDING_CLASS_INVITE_SESSION_KEY,
+        consume_pending_class_invite,
+    )
+
     class_group = get_object_or_404(
         ClassGroup.objects.select_related('course'), invite_token=token,
     )
     if class_group.invite_is_expired:
+        if request.session.get(
+            PENDING_CLASS_INVITE_SESSION_KEY,
+        ) == str(token):
+            request.session.pop(PENDING_CLASS_INVITE_SESSION_KEY, None)
         return render(
             request,
             'assignments/class_join_expired.html',
             {'class_group': class_group},
             status=410,
         )
+    if not request.user.is_authenticated:
+        request.session[PENDING_CLASS_INVITE_SESSION_KEY] = str(token)
+        return redirect_to_login(request.get_full_path())
     user = request.user
     if not user.is_student:
         messages.error(request, 'Только ученик может вступить в класс.')
         return redirect('home')
     if request.method != 'POST':
+        if request.session.get(PENDING_CLASS_INVITE_SESSION_KEY) == str(token):
+            consume_pending_class_invite(request)
+            return _class_join_redirect(class_group)
+        if class_group.students.filter(pk=user.pk).exists():
+            messages.info(request, f'Вы уже в классе «{class_group.title}».')
+            return _class_join_redirect(class_group)
         return render(request, 'assignments/class_join_confirm.html', {
             'class_group': class_group,
         })
@@ -429,9 +454,9 @@ def class_join(request, token):
     else:
         class_group.students.add(user)
         messages.success(request, f'Вы вступили в класс «{class_group.title}».')
-    if class_group.course_id:
-        return redirect('course_learn', pk=class_group.course_id)
-    return redirect('my_assignments')
+    if request.session.get(PENDING_CLASS_INVITE_SESSION_KEY) == str(token):
+        request.session.pop(PENDING_CLASS_INVITE_SESSION_KEY, None)
+    return _class_join_redirect(class_group)
 
 
 @require_POST

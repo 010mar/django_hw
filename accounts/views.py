@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 
+from assignments.invites import consume_pending_class_invite
 from tasks.models import Course
 
 from .forms import ProfileForm
@@ -17,6 +18,11 @@ def landing(request):
 def home(request):
     context = {}
     if request.user.is_student:
+        invited_class = consume_pending_class_invite(request)
+        if invited_class is not None:
+            if invited_class.course_id:
+                return redirect('course_learn', pk=invited_class.course_id)
+            return redirect('my_assignments')
         courses = (
             Course.objects
             .filter(class_groups__students=request.user)

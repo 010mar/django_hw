@@ -1,7 +1,10 @@
+import re
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import urlencode, urlparse
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.db import connection
 from django.test import TestCase as DjangoTestCase
 from django.test import override_settings
@@ -22,6 +25,7 @@ from tasks.models import (
 )
 from tasks.models import TestCase as TaskTestCase
 
+from .invites import PENDING_CLASS_INVITE_SESSION_KEY
 from .models import Assignment, ClassGroup, Submission
 
 User = get_user_model()
@@ -608,6 +612,75 @@ class ClassCourseTests(DjangoTestCase):
         response = self.client.get(reverse('home'))
         self.assertContains(response, self.course.title)
         self.assertNotContains(response, self.other_course.title)
+
+    def test_invite_signup_auto_joins_class_after_email_confirmation(self):
+        class_group = ClassGroup.objects.create(
+            teacher=self.teacher, course=self.course, title='9А',
+        )
+        invite_url = reverse('class_join', args=[class_group.invite_token])
+        client = self.client_class()
+        response = client.get(invite_url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.url.startswith(reverse('account_login')))
+        self.assertEqual(
+            client.session.get(PENDING_CLASS_INVITE_SESSION_KEY),
+            str(class_group.invite_token),
+        )
+        login_page = client.get(response.url)
+        self.assertContains(
+            login_page,
+            reverse('account_signup') + '?next=' + invite_url,
+        )
+        signup_url = reverse('account_signup') + '?' + urlencode(
+            {'next': invite_url},
+        )
+        signup_page = client.get(signup_url)
+        self.assertContains(signup_page, invite_url)
+        response = client.post(signup_url, {
+            'email': 'invited@example.com',
+            'first_name': 'Иван',
+            'last_name': 'Приглашённый',
+            'password1': 'supersecret99',
+            'password2': 'supersecret99',
+            'next': invite_url,
+        })
+        self.assertRedirects(
+            response, reverse('account_email_verification_sent'),
+        )
+        user = User.objects.get(email='invited@example.com')
+        self.assertEqual(user.role, User.Role.STUDENT)
+        self.assertFalse(class_group.students.filter(pk=user.pk).exists())
+
+        match = re.search(r'https?://\S+', mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        confirm_path = urlparse(match.group(0)).path
+        confirm_page = client.get(confirm_path)
+        self.assertEqual(confirm_page.status_code, 200)
+        response = client.post(confirm_path, follow=True)
+        self.assertTrue(class_group.students.filter(pk=user.pk).exists())
+        self.assertEqual(
+            response.request['PATH_INFO'],
+            reverse('course_learn', args=[self.course.pk]),
+        )
+
+    def test_pending_invite_auto_joins_on_home_after_login(self):
+        class_group = ClassGroup.objects.create(
+            teacher=self.teacher, course=self.course, title='9Б',
+        )
+        invite_url = reverse('class_join', args=[class_group.invite_token])
+        client = self.client_class()
+        client.get(invite_url)
+        user = User.objects.create_user(
+            username='invited_existing', password='pass12345',
+            role=User.Role.STUDENT,
+        )
+        client.force_login(user)
+        response = client.get(reverse('home'))
+        self.assertRedirects(
+            response, reverse('course_learn', args=[self.course.pk]),
+        )
+        self.assertTrue(class_group.students.filter(pk=user.pk).exists())
+        self.assertIsNone(client.session.get(PENDING_CLASS_INVITE_SESSION_KEY))
 
     def test_join_by_invite_grants_course_access(self):
         class_group = ClassGroup.objects.create(
