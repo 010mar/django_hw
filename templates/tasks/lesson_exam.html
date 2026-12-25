@@ -61,6 +61,17 @@
         .exam-topbar-right .exam-finish {
             color: #fff;
         }
+        .exam-finish-form {
+            display: inline;
+            margin: 0;
+        }
+        .exam-topbar-right .exam-finish-btn {
+            padding: 0;
+            border: 0;
+            background: none;
+            font: inherit;
+            cursor: pointer;
+        }
         .exam-topbar-right a:hover {
             color: #fff;
         }
@@ -480,6 +491,10 @@
             color: #2b4d8f;
             font-size: 14px;
         }
+        .exam-finished-banner {
+            background: #fff4d6;
+            color: #7a4b00;
+        }
         .exam-option {
             display: flex;
             align-items: flex-start;
@@ -686,11 +701,28 @@
         <span class="exam-id">БР № {{ request.user.pk }}</span>
     </div>
     <div class="exam-topbar-right">
-        <a class="exam-finish"
-           href="{% if training %}{% url 'course_learn' course.pk %}{% else %}{% url 'lesson_exam_result' lesson.pk %}{% if preview %}?preview=1{% endif %}{% endif %}"
-           {% if not training %}onclick="return confirm('Завершить пробник и посмотреть результаты?');"{% endif %}>
-            {% if training %}Завершить работу досрочно{% else %}Завершить экзамен досрочно{% endif %}
-        </a>
+        {% if preview %}
+            <a class="exam-finish"
+               href="{% url 'lesson_exam_result' lesson.pk %}?preview=1"
+               onclick="return confirm('Завершить пробник и посмотреть результаты?');">
+                Завершить экзамен досрочно
+            </a>
+        {% elif training %}
+            <a class="exam-finish" href="{% url 'course_learn' course.pk %}">
+                Завершить работу досрочно
+            </a>
+        {% elif finished_view %}
+            <a class="exam-finish" href="{% url 'lesson_exam_result' lesson.pk %}">
+                Результаты экзамена
+            </a>
+        {% else %}
+            <form method="post" action="{% url 'lesson_exam_finish' lesson.pk %}"
+                  class="exam-finish-form"
+                  onsubmit="return confirm('Завершить экзамен досрочно? После этого повторно решать экзамен будет нельзя.');">
+                {% csrf_token %}
+                <button type="submit" class="exam-finish exam-finish-btn">Завершить экзамен досрочно</button>
+            </form>
+        {% endif %}
         {% if preview %}
             <a href="{% url 'lesson_detail' lesson.pk %}">← К уроку</a>
         {% endif %}
@@ -774,6 +806,10 @@
                             <div class="exam-preview-banner">
                                 Просмотр как ученик. Ответы в этом режиме не сохраняются.
                             </div>
+                        {% elif finished_view %}
+                            <div class="exam-preview-banner exam-finished-banner">
+                                Экзамен завершён. Ответы сохранены; повторное решение недоступно.
+                            </div>
                         {% endif %}
                         <h1 class="exam-task-title">
                             Задание {{ task_index }}{% if current_task.task_number %} (№{{ current_task.task_number }}){% endif %}.
@@ -794,7 +830,7 @@
                                             <input class="form-check-input" type="radio" name="answer_option"
                                                    value="{{ option.pk }}"
                                                    {% if latest.answer_option_id == option.pk %}checked{% endif %}
-                                                   {% if preview %}disabled{% endif %}
+                                                   {% if preview or finished_view %}disabled{% endif %}
                                                    required>
                                             <span class="js-math">{{ option.text }}</span>
                                         </label>
@@ -835,7 +871,7 @@
                             {% endif %}
                             <div class="mt-4">
                                 <textarea name="code" class="form-control exam-answer-code" rows="14"
-                                          spellcheck="false" {% if preview %}readonly{% endif %} required
+                                          spellcheck="false" {% if preview or finished_view %}readonly{% endif %} required
                                           placeholder="print('Hello, world!')">{{ latest.code|default:'' }}</textarea>
                                 <div class="form-text">
                                     Время: {{ current_task.time_limit_ms }} мс, память: {{ current_task.memory_limit_mb }} МБ.
@@ -901,28 +937,28 @@
                         {% endif %}
                         {% if current_task.type != 'gap' %}
                             {% if current_task.type == 'text' %}
-                                <div class="exam-answer-control{% if saved and latest and not preview %} is-saved{% endif %}"
+                                <div class="exam-answer-control{% if saved and latest and not preview and not finished_view %} is-saved{% endif %}"
                                      id="exam-answer-control">
                                     {% if current_task.answer_mode != 'choice' %}
                                         <input type="text" name="answer_text" id="exam-answer-input"
                                                class="form-control exam-footer-answer"
                                                maxlength="500" placeholder="Ответ"
                                                value="{{ latest.answer_text|default:'' }}"
-                                               {% if preview %}disabled{% endif %}
-                                               {% if saved and latest and not preview %}readonly{% endif %} required>
+                                               {% if preview or finished_view %}disabled{% endif %}
+                                               {% if saved and latest and not preview and not finished_view %}readonly{% endif %} required>
                                     {% endif %}
-                                    {% if not preview %}
+                                    {% if not preview and not finished_view %}
                                         <button type="submit" class="exam-save">Сохранить ответ</button>
                                         <button type="button" class="exam-answer-reset" id="exam-answer-reset"
                                                 aria-label="Изменить ответ" title="Изменить ответ">&times;</button>
                                         <div class="exam-saved-status" role="status">Ответ сохранён</div>
-                                    {% else %}
+                                    {% elif preview %}
                                         <button type="submit" class="exam-save" disabled>Сохранить ответ</button>
                                     {% endif %}
                                 </div>
                             {% else %}
                                 <div class="exam-footer-answer-controls">
-                                    <button type="submit" class="exam-save" {% if preview %}disabled{% endif %}>
+                                    <button type="submit" class="exam-save" {% if preview or finished_view %}disabled{% endif %}>
                                         Проверить
                                     </button>
                                 </div>
@@ -963,7 +999,7 @@
                                                                id="gap-input-{{ cell.number }}"
                                                                class="{% if cell.state == 'valid' %}is-valid{% elif cell.state == 'invalid' %}is-invalid{% endif %}"
                                                                value="{{ cell.answer|default:'' }}"
-                                                               {% if preview %}disabled{% endif %}
+                                                               {% if preview or finished_view %}disabled{% endif %}
                                                                {% if cell.required %}required{% endif %}>
                                                     {% endif %}
                                                 </td>
@@ -974,17 +1010,19 @@
                             </table>
                         {% endif %}
                     </div>
-                    <div class="exam-answer-panel-footer">
-                        <button type="button" class="exam-clear" id="exam-gap-clear"
-                                {% if preview %}disabled{% endif %}>Очистить</button>
-                        <div class="exam-gap-save-wrap{% if saved and latest and not preview %} is-saved{% endif %}"
-                             id="exam-gap-save-wrap">
-                            <button type="submit" class="exam-save" {% if preview %}disabled{% endif %}>
-                                Сохранить ответ
-                            </button>
-                            <div class="exam-saved-status" role="status">Ответ сохранён</div>
+                    {% if not finished_view %}
+                        <div class="exam-answer-panel-footer">
+                            <button type="button" class="exam-clear" id="exam-gap-clear"
+                                    {% if preview %}disabled{% endif %}>Очистить</button>
+                            <div class="exam-gap-save-wrap{% if saved and latest and not preview %} is-saved{% endif %}"
+                                 id="exam-gap-save-wrap">
+                                <button type="submit" class="exam-save" {% if preview %}disabled{% endif %}>
+                                    Сохранить ответ
+                                </button>
+                                <div class="exam-saved-status" role="status">Ответ сохранён</div>
+                            </div>
                         </div>
-                    </div>
+                    {% endif %}
                 </aside>
             {% endif %}
         </form>

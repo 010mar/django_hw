@@ -1117,15 +1117,41 @@ def _exam_gap_grid(task, task_index, gap_count):
     return {'rows': rows, 'columns': list(range(1, columns + 1))}
 
 
+def _is_exam_finished(lesson, user) -> bool:
+    if lesson.mode != Lesson.Mode.EXAM or not user.is_authenticated:
+        return False
+    if lesson.author_id == user.pk:
+        return False
+    from assignments.models import ExamCompletion
+
+    return ExamCompletion.objects.filter(
+        lesson=lesson, student=user,
+    ).exists()
+
+
+def _mark_exam_finished(lesson, user) -> bool:
+    if lesson.mode != Lesson.Mode.EXAM or not user.is_authenticated:
+        return False
+    if lesson.author_id == user.pk:
+        return False
+    from assignments.models import ExamCompletion
+
+    _, created = ExamCompletion.objects.get_or_create(
+        lesson=lesson, student=user,
+    )
+    return created
+
+
 @login_required
 def lesson_exam(request, pk):
     lesson, course = _get_exam_lesson(request, pk)
     tasks = lesson.tasks_ordered
     training = lesson.mode == Lesson.Mode.TRAINING
-    preview = (
-        request.GET.get('preview') == '1'
-        and lesson.author_id == request.user.pk
-    )
+    is_author = lesson.author_id == request.user.pk
+    preview = request.GET.get('preview') == '1' and is_author
+    finished = _is_exam_finished(lesson, request.user)
+    finished_view = finished and not preview
+    view_only = preview or finished_view
     if not tasks:
         return render(request, 'tasks/lesson_exam.html', {
             'lesson': lesson,
@@ -1133,6 +1159,7 @@ def lesson_exam(request, pk):
             'tasks': [],
             'task_count': 0,
             'preview': preview,
+            'finished_view': finished_view,
             'training': training,
             'info_page': False,
             'has_attachments': False,
@@ -1152,6 +1179,12 @@ def lesson_exam(request, pk):
         )
         if target_index is None:
             raise Http404
+        if finished_view:
+            messages.warning(
+                request, 'Экзамен уже завершён. Повторное решение недоступно.',
+            )
+            url = reverse('lesson_exam', args=[lesson.pk])
+            return redirect(f'{url}?{urlencode({"task": target_index})}')
         if not preview:
             target_task = tasks[target_index - 1]
             from assignments.views import (
@@ -1230,7 +1263,7 @@ def lesson_exam(request, pk):
         'course': course,
         'tasks': tasks,
         'submission_token': (
-            '' if preview else issue_submission_token(request, current_task)
+            '' if view_only else issue_submission_token(request, current_task)
         ),
         'task_index': task_index,
         'task_count': len(tasks),
@@ -1246,10 +1279,23 @@ def lesson_exam(request, pk):
         'gap_grid': gap_grid,
         'saved': request.GET.get('saved') == '1',
         'preview': preview,
+        'finished_view': finished_view,
         'training': training,
         'info_page': info_page,
         'has_attachments': has_attachments,
     })
+
+
+@require_POST
+@login_required
+def lesson_exam_finish(request, pk):
+    lesson, course = _get_exam_lesson(request, pk)
+    if lesson.mode == Lesson.Mode.TRAINING:
+        return redirect('course_learn', pk=course.pk)
+    _mark_exam_finished(lesson, request.user)
+    if lesson.author_id == request.user.pk:
+        return redirect(f'{reverse("lesson_exam_result", args=[lesson.pk])}?preview=1')
+    return redirect('lesson_exam_result', pk=lesson.pk)
 
 
 @login_required
@@ -1344,6 +1390,8 @@ def lesson_exam_result(request, pk):
     )
     if lesson.mode == Lesson.Mode.TRAINING and not preview:
         return redirect('course_learn', pk=course.pk)
+    if lesson.mode == Lesson.Mode.EXAM and not preview:
+        _mark_exam_finished(lesson, request.user)
     latest_by_task = _lesson_latest_submissions(lesson, request.user)
     rows = []
     total_score = 0

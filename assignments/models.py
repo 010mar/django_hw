@@ -296,3 +296,35 @@ class Submission(models.Model):
             student=self.student,
             created_at__lte=self.created_at,
         ).count()
+
+
+class ExamCompletion(models.Model):
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='exam_completions',
+        verbose_name='Ученик',
+    )
+    lesson = models.ForeignKey(
+        Lesson,
+        on_delete=models.CASCADE,
+        related_name='exam_completions',
+        verbose_name='Урок',
+    )
+    finished_at = models.DateTimeField(
+        auto_now_add=True, verbose_name='Завершён',
+    )
+
+    class Meta:
+        verbose_name = 'Завершённый экзамен'
+        verbose_name_plural = 'Завершённые экзамены'
+        ordering = ('-finished_at',)
+        constraints: ClassVar[list[models.BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=('student', 'lesson'),
+                name='unique_exam_completion',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.student} — {self.lesson}'

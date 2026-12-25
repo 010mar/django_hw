@@ -15,7 +15,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from PIL import Image as PILImage
 
-from assignments.models import ClassGroup, Submission
+from assignments.models import ClassGroup, ExamCompletion, Submission
 
 from .forms import TaskForm
 from .models import (
@@ -795,6 +795,120 @@ class LessonExamTests(DjangoTestCase):
         self.assertEqual(submission.student, self.student)
         self.assertEqual(submission.status, Submission.Status.CORRECT)
         self.assertEqual(submission.score, Decimal('2.00'))
+
+    def test_finish_exam_locks_further_answers_but_allows_viewing(self):
+        url = reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1'
+        self.client.post(url, {'task_id': self.text_task.pk, 'answer_text': '42'})
+        self.assertEqual(Submission.objects.filter(lesson=self.lesson).count(), 1)
+
+        finish = self.client.post(
+            reverse('lesson_exam_finish', args=[self.lesson.pk]),
+        )
+        self.assertRedirects(
+            finish, reverse('lesson_exam_result', args=[self.lesson.pk]),
+        )
+        self.assertTrue(ExamCompletion.objects.filter(
+            lesson=self.lesson, student=self.student,
+        ).exists())
+
+        finished_page = self.client.get(url)
+        self.assertEqual(finished_page.status_code, 200)
+        self.assertTrue(finished_page.context['finished_view'])
+        self.assertContains(
+            finished_page,
+            'Экзамен завершён. Ответы сохранены; повторное решение недоступно.',
+        )
+        self.assertContains(finished_page, 'Результаты экзамена')
+        self.assertNotContains(finished_page, 'id="exam-answer-reset"')
+        self.assertContains(finished_page, 'value="42"')
+        self.assertContains(finished_page, 'disabled')
+
+        blocked = self.client.post(
+            url, {'task_id': self.text_task.pk, 'answer_text': '13'},
+        )
+        self.assertRedirects(
+            blocked,
+            f'{reverse("lesson_exam", args=[self.lesson.pk])}?task=1',
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(Submission.objects.filter(lesson=self.lesson).count(), 1)
+        self.assertEqual(
+            Submission.objects.get(task=self.text_task).answer_text, '42',
+        )
+        result = self.client.get(
+            reverse('lesson_exam_result', args=[self.lesson.pk]),
+        )
+        self.assertEqual(result.status_code, 200)
+
+    def test_finished_exam_gap_view_is_readonly(self):
+        self.client.post(reverse('lesson_exam_finish', args=[self.lesson.pk]))
+        response = self.client.get(
+            reverse('lesson_exam', args=[self.lesson.pk]) + '?task=2',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['finished_view'])
+        self.assertContains(response, 'exam-finished-banner')
+        self.assertContains(response, 'name="gap_1"')
+        self.assertNotContains(response, 'id="exam-gap-save-wrap"')
+        self.assertNotContains(response, 'id="exam-gap-clear"')
+        self.assertEqual(
+            self.client.post(
+                reverse('lesson_exam', args=[self.lesson.pk]) + '?task=2',
+                {'task_id': self.gap_task.pk, 'gap_1': '4'},
+            ).status_code,
+            302,
+        )
+        self.assertFalse(Submission.objects.filter(lesson=self.lesson).exists())
+
+    def test_opening_result_marks_exam_finished(self):
+        self.client.get(reverse('lesson_exam_result', args=[self.lesson.pk]))
+        self.assertTrue(ExamCompletion.objects.filter(
+            lesson=self.lesson, student=self.student,
+        ).exists())
+        response = self.client.post(
+            reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1',
+            {'task_id': self.text_task.pk, 'answer_text': '42'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Submission.objects.filter(lesson=self.lesson).exists())
+
+    def test_training_lesson_can_be_retaken(self):
+        self.lesson.mode = Lesson.Mode.TRAINING
+        self.lesson.save(update_fields=['mode'])
+        finish = self.client.post(
+            reverse('lesson_exam_finish', args=[self.lesson.pk]),
+        )
+        self.assertRedirects(
+            finish, reverse('course_learn', args=[self.course.pk]),
+        )
+        self.assertFalse(ExamCompletion.objects.filter(lesson=self.lesson).exists())
+        url = reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1'
+        self.client.post(url, {'task_id': self.text_task.pk, 'answer_text': '42'})
+        self.client.post(url, {'task_id': self.text_task.pk, 'answer_text': '43'})
+        self.assertEqual(Submission.objects.filter(lesson=self.lesson).count(), 2)
+        response = self.client.get(url)
+        self.assertFalse(response.context['finished_view'])
+        self.assertContains(response, 'Сохранить ответ')
+
+    def test_finish_exam_requires_post(self):
+        response = self.client.get(
+            reverse('lesson_exam_finish', args=[self.lesson.pk]),
+        )
+        self.assertEqual(response.status_code, 405)
+        self.assertFalse(ExamCompletion.objects.exists())
+
+    def test_author_preview_does_not_lock_exam(self):
+        self.client.force_login(self.teacher)
+        response = self.client.get(
+            reverse('lesson_exam', args=[self.lesson.pk]) + '?preview=1',
+        )
+        self.assertTrue(response.context['preview'])
+        self.assertFalse(response.context['finished_view'])
+        result = self.client.get(
+            reverse('lesson_exam_result', args=[self.lesson.pk]) + '?preview=1',
+        )
+        self.assertEqual(result.status_code, 200)
+        self.assertFalse(ExamCompletion.objects.exists())
 
     def test_initial_text_answer_shows_attached_save_button(self):
         response = self.client.get(
