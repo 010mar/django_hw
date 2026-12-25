@@ -89,7 +89,7 @@ class RootRedirectTests(TestCase):
 
 
 class AuthFlowTests(TestCase):
-    def test_signup_with_role_student(self):
+    def test_signup_creates_student(self):
         response = Client().post(
             reverse('account_signup'),
             {
@@ -98,7 +98,6 @@ class AuthFlowTests(TestCase):
                 'last_name': 'Иванов',
                 'password1': 'supersecret99',
                 'password2': 'supersecret99',
-                'role': User.Role.STUDENT,
             },
             follow=True,
         )
@@ -106,7 +105,7 @@ class AuthFlowTests(TestCase):
         user = User.objects.get(email='ivan@example.com')
         self.assertEqual(user.role, User.Role.STUDENT)
 
-    def test_signup_with_role_parent(self):
+    def test_signup_ignores_posted_parent_role(self):
         response = Client().post(
             reverse('account_signup'),
             {
@@ -121,9 +120,9 @@ class AuthFlowTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         user = User.objects.get(email='olga@example.com')
-        self.assertEqual(user.role, User.Role.PARENT)
+        self.assertEqual(user.role, User.Role.STUDENT)
 
-    def test_signup_rejects_teacher_role(self):
+    def test_signup_ignores_posted_teacher_role(self):
         response = Client().post(
             reverse('account_signup'),
             {
@@ -134,19 +133,25 @@ class AuthFlowTests(TestCase):
                 'password2': 'supersecret99',
                 'role': User.Role.TEACHER,
             },
+            follow=True,
         )
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(User.objects.filter(email='petr@example.com').exists())
+        user = User.objects.get(email='petr@example.com')
+        self.assertEqual(user.role, User.Role.STUDENT)
 
-    def test_signup_form_has_role_field(self):
+    def test_signup_form_has_no_role_field(self):
         response = Client().get(reverse('account_signup'))
-        self.assertContains(response, 'Я регистрируюсь как')
-
-    def test_signup_form_role_choices(self):
-        response = Client().get(reverse('account_signup'))
+        self.assertNotContains(response, 'Я регистрируюсь как')
+        self.assertNotContains(response, 'Родитель')
         form = response.context['form']
-        roles = {value for value, _label in form.fields['role'].choices}
-        self.assertEqual(roles, {User.Role.STUDENT, User.Role.PARENT})
+        self.assertNotIn('role', form.fields)
+
+    def test_existing_parents_are_kept(self):
+        parent = User.objects.create_user(
+            username='existing-parent', password='pass12345',
+            role=User.Role.PARENT,
+        )
+        self.assertEqual(parent.role, User.Role.PARENT)
 
     def test_login_by_email(self):
         user = User.objects.create_user(
@@ -216,7 +221,6 @@ class EmailVerificationTests(TestCase):
                 'last_name': 'Ученик',
                 'password1': 'supersecret99',
                 'password2': 'supersecret99',
-                'role': User.Role.STUDENT,
             },
         )
 

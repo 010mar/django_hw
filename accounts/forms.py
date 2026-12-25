@@ -34,17 +34,8 @@ class CustomSignupForm(SignupForm):
         max_length=150,
         widget=forms.TextInput(attrs={'class': 'form-control'}),
     )
-    role = forms.ChoiceField(
-        choices=[
-            (User.Role.STUDENT, User.Role.STUDENT.label),
-            (User.Role.PARENT, User.Role.PARENT.label),
-        ],
-        label='Я регистрируюсь как',
-        initial=User.Role.STUDENT,
-        widget=forms.RadioSelect(),
-    )
     field_order: ClassVar[list[str]] = [
-        'email', 'first_name', 'last_name', 'password1', 'password2', 'role'
+        'email', 'first_name', 'last_name', 'password1', 'password2',
     ]
 
     def __init__(self, *args, **kwargs):
@@ -70,7 +61,7 @@ class CustomSignupForm(SignupForm):
         user = super().save(request)
         user.first_name = self.cleaned_data['first_name']
         user.last_name = self.cleaned_data['last_name']
-        user.role = self.cleaned_data['role']
+        user.role = User.Role.STUDENT
         user.save(update_fields=['first_name', 'last_name', 'role'])
         return user
 
