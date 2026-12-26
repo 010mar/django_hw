@@ -22,6 +22,12 @@ class User(AbstractUser):
         null=True,
         verbose_name='Аватар',
     )
+    pending_class_invite_token = models.UUIDField(
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name='Ожидающее приглашение в класс',
+    )
 
     @property
     def avatar_url(self) -> str:

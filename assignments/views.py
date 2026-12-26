@@ -415,6 +415,8 @@ def class_join(request, token):
 
     from .invites import (
         PENDING_CLASS_INVITE_SESSION_KEY,
+        PENDING_CLASS_INVITE_USER_FIELD,
+        clear_pending_class_invite,
         consume_pending_class_invite,
     )
 
@@ -426,6 +428,13 @@ def class_join(request, token):
             PENDING_CLASS_INVITE_SESSION_KEY,
         ) == str(token):
             request.session.pop(PENDING_CLASS_INVITE_SESSION_KEY, None)
+        if (
+            request.user.is_authenticated
+            and str(
+                getattr(request.user, PENDING_CLASS_INVITE_USER_FIELD, '') or '',
+            ) == str(token)
+        ):
+            clear_pending_class_invite(request)
         return render(
             request,
             'assignments/class_join_expired.html',
@@ -440,7 +449,11 @@ def class_join(request, token):
         messages.error(request, 'Только ученик может вступить в класс.')
         return redirect('home')
     if request.method != 'POST':
-        if request.session.get(PENDING_CLASS_INVITE_SESSION_KEY) == str(token):
+        pending_matches = (
+            request.session.get(PENDING_CLASS_INVITE_SESSION_KEY) == str(token)
+            or str(getattr(user, PENDING_CLASS_INVITE_USER_FIELD, '') or '') == str(token)
+        )
+        if pending_matches:
             consume_pending_class_invite(request)
             return _class_join_redirect(class_group)
         if class_group.students.filter(pk=user.pk).exists():
@@ -454,8 +467,11 @@ def class_join(request, token):
     else:
         class_group.students.add(user)
         messages.success(request, f'Вы вступили в класс «{class_group.title}».')
-    if request.session.get(PENDING_CLASS_INVITE_SESSION_KEY) == str(token):
-        request.session.pop(PENDING_CLASS_INVITE_SESSION_KEY, None)
+    if (
+        request.session.get(PENDING_CLASS_INVITE_SESSION_KEY) == str(token)
+        or str(getattr(user, PENDING_CLASS_INVITE_USER_FIELD, '') or '') == str(token)
+    ):
+        clear_pending_class_invite(request)
     return _class_join_redirect(class_group)
 
 

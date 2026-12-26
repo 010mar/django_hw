@@ -1,4 +1,5 @@
 import random
+import uuid
 from typing import ClassVar
 
 from allauth.account.forms import (
@@ -57,12 +58,31 @@ class CustomSignupForm(SignupForm):
         return username
 
     def save(self, request):
+        from assignments.invites import (
+            PENDING_CLASS_INVITE_SESSION_KEY,
+            PENDING_CLASS_INVITE_USER_FIELD,
+        )
+
         self.username = self._generate_username()
         user = super().save(request)
         user.first_name = self.cleaned_data['first_name']
         user.last_name = self.cleaned_data['last_name']
         user.role = User.Role.STUDENT
-        user.save(update_fields=['first_name', 'last_name', 'role'])
+        update_fields = ['first_name', 'last_name', 'role']
+        pending_invite = (
+            request.POST.get('pending_invite')
+            or request.GET.get('invite')
+            or request.session.get(PENDING_CLASS_INVITE_SESSION_KEY)
+        )
+        if pending_invite:
+            try:
+                pending_invite = str(uuid.UUID(str(pending_invite)))
+            except (TypeError, ValueError):
+                pending_invite = ''
+        if pending_invite:
+            setattr(user, PENDING_CLASS_INVITE_USER_FIELD, pending_invite)
+            update_fields.append(PENDING_CLASS_INVITE_USER_FIELD)
+        user.save(update_fields=update_fields)
         return user
 
 

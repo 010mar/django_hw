@@ -27,6 +27,9 @@
                             {% endif %}
                         </div>
                     {% endfor %}
+                    {% if request.GET.invite %}
+                        <input type="hidden" name="pending_invite" value="{{ request.GET.invite }}">
+                    {% endif %}
                     {{ redirect_field }}
                     <button type="submit" class="btn btn-primary w-100">Зарегистрироваться</button>
                 </form>
