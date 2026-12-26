@@ -689,7 +689,6 @@ class LessonExamTests(DjangoTestCase):
         self.assertContains(response, 'exam-footer-answer')
         self.assertContains(response, 'Сохранить ответ')
         self.assertContains(response, f'exam-task-scroll-{self.lesson.pk}')
-        self.assertContains(response, 'max-width: 1500px')
 
     def test_student_sees_exam_info_page_first_by_default(self):
         response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
@@ -735,6 +734,8 @@ class LessonExamTests(DjangoTestCase):
         )
         self.assertContains(response, '.js-math table')
         self.assertContains(response, 'vertical-text')
+        self.assertNotContains(response, 'max-width: 42%')
+        self.assertNotContains(response, 'max-width: 1500px')
 
     def test_student_opens_exam_info_page(self):
         response = self.client.get(
