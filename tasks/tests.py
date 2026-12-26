@@ -678,7 +678,9 @@ class LessonExamTests(DjangoTestCase):
         self.assertEqual(response.status_code, 302)
 
     def test_student_opens_exam(self):
-        response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
+        response = self.client.get(
+            reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1',
+        )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'name="answer_text"')
         self.assertContains(response, 'Задание 1')
@@ -687,6 +689,29 @@ class LessonExamTests(DjangoTestCase):
         self.assertContains(response, 'exam-footer-answer')
         self.assertContains(response, 'Сохранить ответ')
         self.assertContains(response, f'exam-task-scroll-{self.lesson.pk}')
+        self.assertContains(response, 'max-width: 1500px')
+
+    def test_student_sees_exam_info_page_first_by_default(self):
+        response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context['info_page'])
+        self.assertContains(response, 'exam-info-btn active')
+        self.assertContains(
+            response, 'В заданиях используются следующие соглашения',
+        )
+        self.assertNotContains(response, 'name="answer_text"')
+        self.assertNotContains(response, 'exam-task-btn active')
+        self.assertContains(response, 'exam-arrow exam-arrow-left')
+        self.assertContains(response, 'exam-arrow exam-arrow-right')
+
+    def test_training_lesson_opens_task_by_default(self):
+        self.lesson.mode = Lesson.Mode.TRAINING
+        self.lesson.save(update_fields=['mode'])
+        response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context['info_page'])
+        self.assertContains(response, 'name="answer_text"')
+        self.assertContains(response, 'Задание 1')
 
     def test_duplicate_exam_submission_is_ignored(self):
         url = reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1'
@@ -705,7 +730,9 @@ class LessonExamTests(DjangoTestCase):
         )
 
     def test_exam_page_includes_task_body_styles(self):
-        response = self.client.get(reverse('lesson_exam', args=[self.lesson.pk]))
+        response = self.client.get(
+            reverse('lesson_exam', args=[self.lesson.pk]) + '?task=1',
+        )
         self.assertContains(response, '.js-math table')
         self.assertContains(response, 'vertical-text')
 

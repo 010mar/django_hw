@@ -91,6 +91,7 @@
             position: relative;
             flex: 1;
             min-width: 0;
+            max-width: 1500px;
             display: flex;
         }
         .exam-sidebar {
@@ -282,6 +283,8 @@
         }
         .exam-condition img {
             max-width: 100%;
+            max-height: min(70vh, 700px);
+            width: auto;
             height: auto;
         }
         .exam-arrow {
@@ -799,9 +802,6 @@
                 </div>
                 <div class="exam-content-scroll">
                     <div class="exam-content">
-                        {% if info_page %}
-                            {% include 'tasks/_exam_info.html' %}
-                        {% else %}
                         {% if preview %}
                             <div class="exam-preview-banner">
                                 Просмотр как ученик. Ответы в этом режиме не сохраняются.
@@ -811,6 +811,9 @@
                                 Экзамен завершён. Ответы сохранены; повторное решение недоступно.
                             </div>
                         {% endif %}
+                        {% if info_page %}
+                            {% include 'tasks/_exam_info.html' %}
+                        {% else %}
                         <h1 class="exam-task-title">
                             Задание {{ task_index }}{% if current_task.task_number %} (№{{ current_task.task_number }}){% endif %}.
                         </h1>

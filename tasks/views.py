@@ -1165,10 +1165,14 @@ def lesson_exam(request, pk):
             'has_attachments': False,
         })
 
-    info_page = request.GET.get('info') == '1'
+    requested_task = _parse_id(request.GET.get('task'))
+    info_page = (
+        request.GET.get('info') == '1'
+        or (requested_task is None and not training)
+    )
     has_attachments = TaskAttachment.objects.filter(task__in=tasks).exists()
 
-    task_index = _parse_id(request.GET.get('task')) or 1
+    task_index = requested_task or 1
     task_index = max(1, min(task_index, len(tasks)))
 
     if request.method == 'POST':
