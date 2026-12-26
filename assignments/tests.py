@@ -1,7 +1,7 @@
 import re
 from datetime import timedelta
 from decimal import Decimal
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlparse
 
 from django.contrib.auth import get_user_model
 from django.core import mail
@@ -627,22 +627,14 @@ class ClassCourseTests(DjangoTestCase):
             str(class_group.invite_token),
         )
         login_page = client.get(response.url)
-        self.assertContains(
-            login_page,
-            reverse('account_signup') + '?next=' + invite_url,
-        )
-        signup_url = reverse('account_signup') + '?' + urlencode(
-            {'next': invite_url},
-        )
-        signup_page = client.get(signup_url)
-        self.assertContains(signup_page, invite_url)
+        self.assertContains(login_page, reverse('account_signup'))
+        signup_url = reverse('account_signup')
         response = client.post(signup_url, {
             'email': 'invited@example.com',
             'first_name': 'Иван',
             'last_name': 'Приглашённый',
             'password1': 'supersecret99',
             'password2': 'supersecret99',
-            'next': invite_url,
         })
         self.assertRedirects(
             response, reverse('account_email_verification_sent'),

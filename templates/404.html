@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block title %}Страница не найдена{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4 text-center">
+                <h1 class="h4 mb-3">Страница не найдена</h1>
+                <p class="text-muted mb-2">
+                    Такой страницы нет или у вас пока нет к ней доступа.
+                </p>
+                {% if user.is_authenticated and user.is_student %}
+                    <p class="text-muted mb-4">
+                        Если вы ещё не записаны в класс, вступите в него по
+                        ссылке-приглашению от учителя.
+                    </p>
+                {% else %}
+                    <p class="text-muted mb-4">
+                        Проверьте адрес или вернитесь на главную страницу.
+                    </p>
+                {% endif %}
+                <a href="{% url 'home' %}" class="btn btn-primary">На главную</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

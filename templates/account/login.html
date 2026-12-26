@@ -42,7 +42,7 @@
         {% include 'socialaccount/snippets/provider_list.html' with process='login' %}
 
         <p class="text-center mt-3 mb-0">
-            Нет аккаунта? <a href="{% url 'account_signup' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Зарегистрируйтесь</a>
+            Нет аккаунта? <a href="{% url 'account_signup' %}">Зарегистрируйтесь</a>
         </p>
     </div>
 </div>

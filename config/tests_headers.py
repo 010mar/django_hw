@@ -1,4 +1,4 @@
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 
@@ -32,3 +32,10 @@ class SecurityHeadersTests(TestCase):
         self.assertIn(
             'microphone=()', response.headers.get('Permissions-Policy', ''),
         )
+
+    @override_settings(DEBUG=False, ALLOWED_HOSTS=['testserver'])
+    def test_custom_404_page(self):
+        response = self.client.get('/no-such-page/')
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Страница не найдена', status_code=404)
+        self.assertContains(response, 'На главную', status_code=404)
